@@ -9,8 +9,9 @@
   "scripts": {
     "start": "node server/index.cjs",
     "demo": "node server/index.cjs --demo",
-    "test": "node --test tests/*.test.cjs tests/*.test.mjs",
+    "test": "node --test tests/*.test.cjs tests/*.test.mjs tests/class-scope.cjs",
     "release": "python tools/package.py",
-    "smoke": "node tests/flow.cjs"
+    "smoke": "node tests/flow.cjs && node tests/server-admin-flow.cjs && node tests/learning-ui.cjs && node tests/transfer.cjs && node tests/journey.cjs",
+    "site": "node tools/build-site.cjs"
   }
 }

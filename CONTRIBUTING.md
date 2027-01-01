@@ -1,0 +1,76 @@
+# 开发与发版
+
+请先读[产品范围](PRODUCT.md)、[接口约定](server/CONTRACT.md)和[第三方说明](THIRD_PARTY.md)。开发只需干净的源码、测试环境和虚构资料。不要从真实 Obsidian 仓库复制文件。
+
+## 目录
+
+| 路径 | 用途 |
+| --- | --- |
+| `public/` | 登录、工作台、任务、通知，以及三种主题 |
+| `public/learning/` | 教学档案、ClassIn 归档、讲评、讲义、答疑、测评 |
+| `public/admin/` | 账号、学期、班级、分工、审计与备份 |
+| `server/` | 单机构 API、角色权限、SQLite 和增量通知 |
+| `plugin/` | Obsidian 桌面宿主、便携启动入口与设置 |
+| `manual/` | 下载页、使用说明、公开演示截图 |
+| `deploy/` | 单机部署样例 |
+| `tests/`、`tools/` | 回归、性能试验、打包与发布检查 |
+
+## 本地开发
+
+使用 Node.js 24.15.0 至 24.x，Python 3.11 或更高版本和 Git。启动服务和单元测试不需要安装 npm 包。演示服务只监听本机，使用独立的 `data/demo/`。请勿在演示模式下使用真实资料。
+
+```sh
+npm run demo
+```
+
+在另一个终端里执行基础检查。
+
+```sh
+npm test
+python -B -m unittest discover -s tests -p "audit*.py"
+node tests/pilot.cjs
+```
+
+浏览器测试额外需要 Playwright 和本机 Chromium、Chrome 或 Edge。可在开发目录运行 `npm install --no-save --package-lock=false playwright`。浏览器可执行文件如不在默认位置，设置 `ST_BROWSER` 和 `CHROMIUM_PATH` 指向同一文件。测试使用隔离的临时数据库。AI 回调使用模拟结果。
+
+```sh
+npm run smoke
+node tests/manual-browser.cjs manual --require-images
+```
+
+## 更新手册插图
+
+请在有中文字体的测试机上使用内置虚构班。下面的命令会覆盖图片。核对浅色和夜间各十张，尤其注意窗口提示、个人路径、剪贴板信息、姓名与作答原图。只接受脚本生成的示例数据。`profile.png` 和 `profile-night.png` 的内容经逐张复核后，才可相应更新发行检查工具里的精确摘要。
+
+```sh
+node tests/flow.cjs --images
+node tests/manual-learning.cjs --images
+node tests/manual-release.cjs manual --images-only --require-images
+```
+
+## 发行步骤
+
+在已审查的 Git 检出目录构建。版本以 `package.json` 和 `plugin/manifest.json` 为准，二者必须一致。手册链接、校验值和版本记录也需一起更新。
+
+1. 查看工作区和 Git 索引，确认没有个人配置、原始聊天、学生图、数据库或密钥。通过所有测试。`tools/audit-release.py` 检查索引和发行包，仍需人工检查提交历史与 PDF。
+2. 创建六个 Obsidian 压缩包。第一次下载固定版本的 Node.js、Copilot 和对应源码，保存到本机被忽略的 `.cache/`。已有已校验缓存可在 `tools/package.py` 后加 `--offline`。自定义缓存需给打包和核对命令传相同的 `--runtime-cache`。
+3. 从同一份说明书生成 PDF、离线手册和静态站，核对全部发行物。示例版本号按当前发行版替换。
+
+```sh
+python -B tools/audit-release.py
+python -B tools/package.py
+python -B tools/audit-release.py --expect-zips 6
+node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.0-beta.1.pdf
+npm run site
+python -B tools/verify-dist.py
+node tests/manual-browser.cjs dist/manual --require-images
+node tests/manual-browser.cjs dist/site --require-images
+```
+
+4. 在全新目录解压安装包。用独立 Obsidian 配置检查首次打开、外观、停用 Copilot 后的基本教学、教学转交、派任务和回复。每个平台标明实机验证情况。
+5. `dist/downloads/` 为发布附件。`dist/site/` 可独立发布到静态托管。离线阅读时保持 `dist/manual/` 与 `dist/downloads/` 相邻。不要发布缓存、正在使用的仓库或服务数据，不要将机构的登录入口填进公共站点。
+6. 在发布草稿中比对附件大小、SHA-256 和标签。公开后用未登录的浏览器检查下载页、两类仓库和 PDF，确认当前版本不会被提示重复升级。
+
+## 提交问题
+
+可以写下操作系统、Obsidian 版本、双提版本、身份和复现步骤。使用演示班重现后再提供截图。涉及账号、凭据、个人信息或安全问题，请联系机构管理员走私下渠道，勿在公开问题区上传日志、邀请码或学生原图。

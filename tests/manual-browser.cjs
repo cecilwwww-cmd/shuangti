@@ -80,7 +80,10 @@ async function run(browser) {
   await page.goto(pageUrl(front))
   await remaining(page)
   assert.equal(await page.title(),'ShuangTi · 双提工作台')
-  assert.equal((await page.locator('h1 span').innerText()).trim(),'联席与主讲的共享工作台')
+  assert.equal((await page.locator('h1 span').innerText()).trim(),'联席、主讲与组长的共享工作台')
+  const version=await page.evaluate(()=>window.ST_MANUAL.version)
+  const edition='v'+version+(version.includes('-')?'':' 正式版')
+  assert.equal(await page.locator('.edition').innerText(),edition)
   const rows=page.locator('.course-flow > a')
   assert.equal(await rows.count(),4)
   const first=rows.first()
@@ -127,6 +130,12 @@ async function run(browser) {
   await page.waitForURL(pageUrl('download.html'))
   assert.equal(await page.locator('#reading h1').innerText(),'下载与安装')
   assert.equal(await page.locator('#control-files').getAttribute('open'),null)
+  assert.equal(await page.locator('.release span').innerText(),edition)
+  if (await page.evaluate(()=>!!window.ST_MANUAL.pdf)) {
+    const pdf=await page.locator('#outline [download]').getAttribute('href')
+    assert(pdf.endsWith('shuangti-manual-v'+version+'.pdf'))
+    if (pdf.startsWith('../')) assert(fs.existsSync(path.resolve(target,pdf)))
+  }
   await picture(page,'install')
   await page.locator('#control-files summary').click()
   const urls=await page.locator('.packages a').evaluateAll(nodes=>nodes.map(n=>n.href))
@@ -176,6 +185,27 @@ async function run(browser) {
   await page.locator('#query').fill('<not-a-result>')
   assert.equal(await page.locator('#hits a').count(),0)
   await page.keyboard.press('Escape')
+  for(const [term,id] of [['机构连接码','start/connect'],['一次性邀请码','start/activate'],['组长','team']]){
+    await page.locator('#open-search').click()
+    await page.locator('#query').fill(term)
+    assert.equal(await page.locator('#hits [aria-selected="true"]').getAttribute('href'),'#'+id)
+    await page.keyboard.press('Enter')
+    await page.locator('article[id="'+id.split('/')[0]+'"]').waitFor()
+    await page.waitForURL(pageUrl(guide+'#'+id))
+    if(id==='team')await picture(page,'team')
+  }
+  await page.goto(pageUrl(guide+'#changelog'))
+  const newest=page.locator('#changelog section').first()
+  assert.equal(await newest.locator('button').getAttribute('aria-expanded'),'true')
+  assert.equal(await newest.locator('li').count(),await page.evaluate(()=>window.ST_CHANGELOG[0].items.length))
+  await picture(page,'changelog')
+  await page.locator('.log-filters').getByText('修复',{exact:true}).click()
+  assert.equal(await page.locator('#changelog li:visible:not([data-kind="修复"])').count(),0)
+  assert(await page.locator('#changelog li:visible[data-kind="修复"]').count()>0)
+  await page.goto(pageUrl(guide+'#changelog/v2-1-0-beta-2'))
+  await page.locator('[id="changelog/v2-1-0-beta-2"] li').first().waitFor()
+  assert.equal(await page.locator('.log-filters button[aria-pressed="true"]').innerText(),'全部')
+  stats.push('连接码、个人邀请、组长搜索与版本历史导航通过')
   const keys=await page.evaluate(()=>window.ST_GUIDE.map(x=>x.slug))
   const widths=[320,390,768,861,1060,1081,1280,1440,1920]
   const checked = new Set()
@@ -278,6 +308,22 @@ async function run(browser) {
   await http.locator('#query').fill('邀请码')
   await http.locator('#hits a').first().click()
   await http.locator('article h1').waitFor()
+  if(clean){
+    for (const [legacy,expected,section] of [
+      ['guide.html#team/assign','guide/#team/assign','team'],
+      ['guide.html#update/first','guide/#update/first','update'],
+      ['download.html#install/download','download/#install/download','install']
+    ]){
+      await http.goto(base+legacy)
+      await http.waitForURL(base+expected)
+      await http.locator('article[id="'+section+'"]').waitFor()
+    }
+    await http.locator('article a[href$="#update"]').first().click()
+    await http.waitForURL(base+'guide/#update')
+    await http.locator('article a[href$="#install/download"]').first().click()
+    await http.waitForURL(base+'download/#install/download')
+    stats.push('旧版网页书签和下载、升级跨页导航通过')
+  }
   await http.close()
   stats.push('子路径离线加载通过')
   if (nights.has('home') && available.includes('home')) {
@@ -327,7 +373,9 @@ async function printPDF(browser, file) {
   const heights=await pdf.evaluate(()=>[...document.querySelectorAll('.cover, article')].map(node=>({
     id:node.id||'cover',h:node.offsetHeight
   })))
-  assert(heights.length>=19)
+  assert(heights.length>=26)
+  assert.equal(await pdf.locator('.print-toc a').count(),heights.length-1)
+  assert.equal(await pdf.locator('#team').count(),1)
   assert.notEqual(await pdf.locator('html').getAttribute('data-theme'),'dark')
   assert.equal(await pdf.evaluate(()=>localStorage.getItem('shuangti-guide-theme')),'dark')
   for(const key of await pdf.evaluate(()=>Object.keys(window.ST_MANUAL.images))) {

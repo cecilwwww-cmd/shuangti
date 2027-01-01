@@ -17,7 +17,7 @@ function setup(){
     URL,URLSearchParams, setTimeout,clearTimeout
   };
   vm.runInNewContext(readFileSync(require.resolve('../plugin/main.js'),'utf8')+
-    '\nmodule.exports.test={root,remember,newest};',context);
+    '\nmodule.exports.test={root,remember,newest,WorkPage};',context);
   return out.exports;
 }
 
@@ -65,4 +65,20 @@ test('主控台不会响应聊天请求，教师从独立插件直接打开聊�
   await host.handle({action:'copilot'});assert.equal(opens,0);
   host.control=false;
   await host.handle({action:'copilot'});assert.equal(opens,1);
+});
+
+test('恢复演练标签只记角色，不保留会话，也不能带进机构',async()=>{
+  const {WorkPage}=setup().test;
+  for(const patch of [{},{channel:{}},{control:true},{prefs:{origin:'https://school.example.org'}},{invalidProfile:true}]){
+    const host={prefs:{},...patch},view=new WorkPage({},host,true);
+    let calls=0;view.generation=1;view.loadPage=()=>{calls++;};
+    for(const state of [{practice:'admin'},{practice:'constructor'},{practice:['leader']},null])await view.setState(state);
+    assert.equal(calls,0);
+    await view.setState({practice:'leader'});
+    await view.setState({practice:'leader'});
+    const allowed=Object.keys(patch).length===0;
+    assert.equal(calls,allowed?1:0);
+    assert.deepEqual({...view.getState()},allowed?{practice:'leader'}:{});
+    if(allowed)assert.equal(view.getDisplayText(),'演练 · 组长');
+  }
 });

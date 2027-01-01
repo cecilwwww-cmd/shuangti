@@ -245,4 +245,16 @@ if (require.main === module) cli().catch(err => {
   process.exitCode = 1;
 });
 
-module.exports = { start };
+// An installed desktop client serves its versioned UI from the package. Only
+// /api/ requests cross the encrypted organization channel. No local demo DB is
+// created or consulted when the user has selected an institution.
+function desktopResource(req,res) {
+  const cfg={publicURL:'',publicDir:path.join(base,'public'),manualDir:path.join(base,'manual')};
+  try {
+    const url=guards(req,res,cfg);
+    exists(!url.pathname.startsWith('/api/'));
+    return resource(req,res,cfg,url).catch(e=>failure(res,e));
+  } catch (error) { failure(res,error); }
+}
+
+module.exports = { start, desktopResource };

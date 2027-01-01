@@ -1,12 +1,13 @@
-.workspace-leaf-content[data-type="shuangti-sync"]>.view-content{padding:0!important;overflow:hidden;position:relative;display:flex;align-items:stretch;background:#fbfaf6}
-.workspace-leaf-content[data-type="shuangti-sync"]>.view-header{display:none!important}
+.workspace-leaf-content:is([data-type="shuangti-sync"],[data-type="shuangti-sync-teacher"])>.view-content{padding:0!important;overflow:hidden;position:relative;display:flex;align-items:stretch;background:#fbfaf6}
+.workspace-leaf-content:is([data-type="shuangti-sync"],[data-type="shuangti-sync-teacher"])>.view-header{display:none!important}
 .st-sync-web{flex:1 1 auto;display:flex;width:100%;height:100%;overflow:hidden;min-height:0;min-width:0;border:none}
 body.st-sync-active .workspace-ribbon:is(.mod-left,.mod-primary),body.st-sync-active .status-bar{display:none!important}
 body.st-sync-active[data-st-sync-theme=linen]{--st-surface:#fbfaf6;--st-side:#f4f1eb;--st-line:#e4dfd5;--st-label:#1a1e27}
 body.st-sync-active[data-st-sync-theme=ocean]{--st-surface:#eff7ff;--st-side:#e7f2ff;--st-line:#d6e5f5;--st-label:#112e49}
 body.st-sync-active[data-st-sync-theme=night]{--st-surface:#101d2b;--st-side:#122335;--st-line:#34495e;--st-label:#eaf4ff}
-body.st-sync-active .workspace-leaf-content[data-type="shuangti-sync"]>.view-content{background:var(--st-surface)}
-body.st-sync-active :is(.workspace-tab-header-container,.titlebar){background:var(--st-side)!important;border-color:var(--st-line);--tab-text-color:var(--st-label);--tab-text-color-active:var(--st-label);--tab-container-background:var(--st-side);--tab-background-active:var(--st-surface)}
+body.st-sync-active .workspace-leaf-content:is([data-type="shuangti-sync"],[data-type="shuangti-sync-teacher"])>.view-content{background:var(--st-surface)}
+/* Obsidian draws its invisible draggable titlebar over the tabs on Windows. */
+body.st-sync-active .workspace-tab-header-container{background:var(--st-side)!important;border-color:var(--st-line);--tab-text-color:var(--st-label);--tab-text-color-active:var(--st-label);--tab-container-background:var(--st-side);--tab-background-active:var(--st-surface)}
 body.st-sync-active .workspace-tab-header.is-active{background:var(--st-surface)!important}
 body.st-sync-active .st-sync-launch :is(h2,p){color:var(--st-label)}
 .st-sync-launch{margin:auto;display:grid;justify-items:center;text-align:center;gap:16px;max-width:470px;padding:30px;color:#16344b;font-size:15px}
@@ -88,3 +89,65 @@ body[data-st-sync-theme=night] .modal.st-update{--st-ink:#91ceff}
 .st-release-notice small{font-size:12px;opacity:.88}
 .st-update .st-update-prefs label input[type=checkbox]:checked{background-color:var(--st-act,#1260cf);border-color:var(--st-act,#1260cf)}
 .st-update .st-old-target input[readonly]{cursor:pointer;overflow:hidden;text-overflow:ellipsis}
+
+.st-org {
+  display:grid;
+  place-items:center;
+  width:100%;
+  min-height:0;
+  overflow:auto;
+  padding:clamp(16px,5vw,60px);
+  background:var(--st-surface,#fbfaf6);
+  color:var(--st-label,#172132);
+}
+.st-org-box {
+  display:grid;
+  justify-items:center;
+  width:min(100%,400px);
+  text-align:center;
+}
+.st-org-icon {
+  width:54px;
+  height:54px;
+  display:grid;
+  place-items:center;
+  border-radius:16px;
+  color:var(--st-act,#125eca);
+  background:var(--st-soft,#e4edff);
+}
+.st-org-icon svg {width:26px;height:26px;stroke-width:1.7}
+.st-org h2 {font-size:23px;font-weight:650;color:inherit;line-height:1.45;margin:20px 0 8px}
+.st-org p {font-size:15px;color:var(--st-muted,#506073);line-height:1.8;margin:0;overflow-wrap:anywhere}
+.st-org-actions {display:flex;flex-wrap:wrap;justify-content:center;gap:10px;margin-top:24px}
+.st-org-actions button {
+  cursor:pointer;min-height:40px;height:auto;padding:10px 18px;border:1px solid var(--st-line,#dedcd7);box-shadow:none;
+  color:inherit;background:var(--st-card,#fffefa);border-radius:10px;font-size:14px;font-weight:550;
+  transition:background .16s,border-color .16s,transform .16s;
+}
+.st-org-actions button.mod-cta {background:var(--st-act,#125eca);border-color:transparent;color:white}
+.st-org-actions button:hover {border-color:var(--st-act,#125eca);transform:translateY(-1px)}
+.st-org-actions button.mod-cta:hover {filter:brightness(.92)}
+.st-org-actions button:focus-visible {outline:3px solid #639ef2;outline-offset:3px}
+.st-org-progress {display:block;width:130px;height:3px;overflow:hidden;border-radius:4px;background:var(--st-soft,#e4edff)}
+.st-org-progress::before {display:block;content:"";width:50%;height:100%;background:var(--st-act,#125eca);border-radius:4px;animation:st-org-wait 1.2s ease-in-out infinite alternate}
+body[data-st-sync-theme=night] .st-org-icon {color:#99caff}
+@keyframes st-org-wait {from{transform:translateX(0)}to{transform:translateX(100%)}}
+@media(prefers-reduced-motion:reduce){.st-org-progress::before{animation:none}.st-org-actions button{transition:none}}
+
+.modal.st-connect{width:min(482px,94vw);padding:25px;border-radius:18px}
+.st-connect .modal-content{padding:0}
+.st-connect .modal-title{font-size:20px;letter-spacing:.01em}
+.st-connect .modal-content p,.st-connect-result{font-size:14px;color:var(--st-muted,var(--text-muted));line-height:1.7}
+.st-connect .modal-content textarea{
+  display:block;width:100%;min-height:144px;max-height:42vh;margin:14px 0 10px;padding:12px 14px;
+  resize:vertical;background:var(--st-card,var(--background-primary));border:1px solid var(--st-line,var(--background-modifier-border));
+  box-shadow:none;border-radius:12px;line-height:1.65;font:inherit;font-size:14px;overflow-wrap:anywhere;color:inherit
+}
+.st-connect .modal-content textarea:focus{outline:3px solid var(--st-soft,#e6effd);border-color:var(--st-act,#1664cb)}
+.st-connect-result{font-size:13px;overflow-wrap:anywhere}
+.st-connect-result[data-error=true]{color:var(--text-error)}
+.st-connect button:not(.mod-cta){box-shadow:none;background:transparent;color:inherit}
+.st-connect button[disabled]{opacity:.5}
+.st-org-footer{display:flex;align-items:center;gap:4px;justify-content:center;margin-top:18px}
+.st-org-footer button{box-shadow:none;background:transparent;color:var(--st-muted,var(--text-muted));font-size:13px;cursor:pointer}
+.st-org-footer button:hover,.st-connect button:not(.mod-cta):hover{background:var(--st-soft,var(--background-modifier-hover))}

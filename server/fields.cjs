@@ -2,7 +2,8 @@
 
 const { randomBytes, createHash } = require('node:crypto');
 
-const roles = ['assistant', 'lead', 'admin'];
+const roles = Object.freeze(['assistant', 'lead', 'leader', 'admin']);
+const isAssignee = role => role === 'assistant' || role === 'leader';
 const MAX_IMAGE = 10 * 1024 * 1024;
 const id = () => randomBytes(15).toString('base64url');
 const hash = value => createHash('sha256').update(value).digest('hex');
@@ -104,5 +105,5 @@ function picture(value) {
   return { data, mime, digest: hash(data) };
 }
 
-module.exports = { roles, id, hash, now, ApiError, ensure, permit, exists, unchanged, text, flag,
+module.exports = { roles, isAssignee, id, hash, now, ApiError, ensure, permit, exists, unchanged, text, flag,
   date, compact, array, detail, linkUrl, picture };

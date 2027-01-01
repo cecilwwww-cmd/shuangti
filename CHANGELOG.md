@@ -1,3 +1,33 @@
+# 双提工作台正式版 v2.1.0
+
+[官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.0/shuangti-manual-v2.1.0.pdf)
+
+2027-01-02（北京时间）
+
+- 【新增】联席、主讲和组长共用一个教师端。组长可分配学生、发消息和分发飞书链接。开通组长需先升级机构服务。
+- 【新增】主讲可一次把同一项任务发给联席和组长，两人分别反馈。组长收到普通任务时，不会看到其他老师名下的学生档案。
+- 【新增】在「连接机构」粘贴完整邀请，核对身份后设置密码。使用私有通道的新设备按提示登记，批准后可自动连接。
+- 【调整】管理员在独立主控台开通三类教师账号、建班和分配学生。「老师账号」可打开独立的教师标签页。
+- 【调整】已有 HTTPS 机构和本机示例班继续可用。连接同一机构后，原图、讲评、答疑和任务自动同步。主讲只读档案，打开详情也能看到新讲评和反馈。
+- 【新增】教师端从 beta.2 起、主控台从本版起可在线一键更新。新版可升级已关闭的同类旧仓库。
+- 【新增】教师端点「三人演练」，可在同一台电脑打开组长、主讲、联席三个标签页，练习转交、归档和任务反馈。
+
+## 第一次使用
+
+联席、主讲和组长选 `teacher`，管理员选 `control`。Windows 选 x64，macOS 按芯片选 Apple 或 Intel。完整解压 ZIP，用 Obsidian 桌面版 1.11.4 及以上打开对应文件夹。Mac 版尚待实机验证。
+
+教师可以先用虚拟班级练习。正式注册请向管理员领取个人邀请，按[连接机构](https://cecilwwww-cmd.github.io/shuangti/guide/#start/connect)的提示操作。官网只提供软件和文档，不接收学生档案。
+
+## 从旧版升级
+
+**教师端 beta.2 及以后的教师端、正式版主控台**　先保存工作，再点提示中的「更新」。自动载入后，在原仓库重新登录。无需手动下载 `.stupdate` 文件。
+
+**教师端 beta.1 或测试版主控台**　保存并关闭旧仓库。将相同系统和芯片的新版同类 ZIP 解压到新文件夹。用 Obsidian 打开新版，点「软件更新 → 升级旧仓库」，选择原文件夹。完成后继续使用原仓库。
+
+**直连 2.0**　数据格式不同，请单独保留。不要覆盖旧仓库。
+
+机构服务由管理员另行备份和升级。旧服务仍支持联席和主讲。启用组长前请更新机构服务并核对权限。[查看完整更新步骤](https://cecilwwww-cmd.github.io/shuangti/guide/#update)
+
 # 双提同步试用版 v2.1.0-beta.2
 
 [选择设备下载](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线说明书](https://cecilwwww-cmd.github.io/shuangti/guide/) · [更新日志](https://cecilwwww-cmd.github.io/shuangti/guide/#changelog) · [PDF 说明书](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.0-beta.2/shuangti-manual-v2.1.0-beta.2.pdf)

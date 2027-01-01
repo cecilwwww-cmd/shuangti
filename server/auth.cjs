@@ -2,7 +2,7 @@
 
 const { promisify } = require('node:util');
 const { randomBytes, scrypt, timingSafeEqual } = require('node:crypto');
-const { roles, hash, ensure, text, unchanged } = require('./fields.cjs');
+const { roles, now, hash, ensure, text, unchanged } = require('./fields.cjs');
 
 const derive = promisify(scrypt);
 const SESSION = 12 * 60 * 60;
@@ -47,6 +47,15 @@ function viewUser(user, account = true) {
   };
 }
 
+// A leader has its own login, invitation and session. The extra row keeps the
+// original SQLite CHECK and foreign keys intact on installations upgrading in place.
+function addUser(db, { id, username, name, role, passwordHash = null }) {
+  db.run('INSERT INTO users(id,username,name,role,passwordHash,createdAt) VALUES (?,?,?,?,?,?)',
+    id,username,name,role === 'leader' ? 'assistant' : role,passwordHash,now());
+  if (role === 'leader') db.run('INSERT INTO leaders(userId) VALUES (?)',id);
+  return db.get('SELECT * FROM account_users WHERE id=?',id);
+}
+
 function issueInvite(db, user) {
   const code = randomBytes(15).toString('hex').toUpperCase();
   const expires = Date.now() + 48 * 3600000;
@@ -81,7 +90,7 @@ function auth(db, secure) {
   }
 
   function lookup(digest) {
-    return db.get(`SELECT u.* FROM users u JOIN sessions s ON s.userId=u.id
+    return db.get(`SELECT u.* FROM account_users u JOIN sessions s ON s.userId=u.id
       WHERE s.digest=? AND s.expires>? AND u.active=1`, digest, Date.now());
   }
 
@@ -121,7 +130,7 @@ function auth(db, secure) {
     } else {
       ensure(roles.includes(body.role), '请选择身份');
       const name = username(body.username);
-      user = db.get('SELECT * FROM users WHERE username=?', name);
+      user = db.get('SELECT * FROM account_users WHERE username=?', name);
       // A reverse proxy may be the common source address of the entire school.
       // Account throttling is separate; untrusted forwarded headers are ignored.
       limit('address:' + req.socket.remoteAddress, 480);
@@ -151,8 +160,8 @@ function auth(db, secure) {
     const token = randomBytes(32).toString('base64url');
     const me = db.transaction(() => {
       // Do not let an in-flight login overwrite a revocation or a newer password.
-      const current = db.get('SELECT * FROM users WHERE id=? AND active=1', user.id);
-      if (!current || current.passwordHash !== user.passwordHash) invalid();
+      const current = db.get('SELECT * FROM account_users WHERE id=? AND active=1', user.id);
+      if (!current || current.role !== user.role || current.passwordHash !== user.passwordHash) invalid();
       if (method === 'activate') {
         invitation(db.run('DELETE FROM invites WHERE userId=? AND digest=? AND expires>?',
           user.id, invite, Date.now()).changes === 1);
@@ -180,4 +189,4 @@ function auth(db, secure) {
   return { account, read, lookup };
 }
 
-module.exports = { auth, issueInvite, viewUser, username, passwordHash };
+module.exports = { auth, addUser, issueInvite, viewUser, username, passwordHash };

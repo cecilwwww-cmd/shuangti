@@ -1,6 +1,6 @@
 'use strict';
 
-const { compact, text, permit, exists, unchanged } = require('./fields.cjs');
+const { compact, text, permit, exists, unchanged, isAssignee } = require('./fields.cjs');
 const { viewUser } = require('./auth.cjs');
 
 function shape(table, row) {
@@ -23,12 +23,13 @@ function currentTerm(db, termId, write = false) {
 }
 
 function findStudent(db, user, studentId, termId, write = false) {
-  if (write) permit(user.role === 'assistant');
+  if (write) permit(isAssignee(user.role));
   const student = exists(db.get(`SELECT s.*, c.leadId FROM students s
     JOIN classes c ON c.id=s.classId WHERE s.id=? AND s.termId=?`, text(studentId, 60), termId));
   if (user.role !== 'admin') {
     const visible = student.active &&
-      (user.role === 'lead' ? student.leadId === user.id : student.assistantId === user.id);
+      (user.role === 'lead' ? student.leadId === user.id :
+        isAssignee(user.role) && student.assistantId === user.id);
     if (!visible && write) unchanged(false, '学生归属已经变更，请保留草稿并刷新名单');
     exists(visible);
   }
@@ -39,18 +40,46 @@ function edits(student, epoch) {
   unchanged(student.epoch === epoch, '分工或学生资料已经变更，请保留草稿并刷新名单');
 }
 
+function termStaff(db, termId) {
+  return db.all(`SELECT id,name,role,active FROM account_users WHERE active=1 AND
+    (role IN ('assistant','leader') OR
+      (role='lead' AND id IN (SELECT leadId FROM classes WHERE termId=?))) ORDER BY name,id`,
+    termId).map(u => viewUser(u,false));
+}
+
 function people(db, user, termId) {
   const allowed = new Set();
   if (user.role === 'admin') {
     for (const row of db.all("SELECT id FROM users WHERE role!='admin' AND active=1")) allowed.add(row.id);
-  } else {
+  } else if (user.role === 'leader') {
+    for (const row of termStaff(db,termId)) if (row.id !== user.id) allowed.add(row.id);
+  } else if (user.role === 'lead' || user.role === 'assistant') {
     const lead = user.role === 'lead';
+    if (lead) {
+      for (const row of db.all("SELECT id FROM account_users WHERE role='leader' AND active=1")) allowed.add(row.id);
+    }
     const [to, from] = lead ? ['s.assistantId','c.leadId'] : ['c.leadId','s.assistantId'];
     for (const recipient of db.all(`SELECT DISTINCT u.id FROM students s JOIN classes c ON s.classId=c.id
       JOIN users u ON u.id=` + to + ' WHERE s.termId=? AND s.active=1 AND u.active=1 AND ' + from + '=?',
     termId, user.id)) allowed.add(recipient.id);
   }
   return allowed;
+}
+
+// Keep the cross-class assignment list separate from the user's teaching
+// roster. Never add aliases, notes, attachments or activity to this projection.
+function assignmentStudent({id,code,name,classId,assistantId,epoch}) {
+  return {id,code,name,classId,assistantId,epoch};
+}
+
+function assignment(db, term) {
+  if (!term || term.archived) return { students:[], classes:[], users:[] };
+  return {
+    students:db.all(`SELECT id,code,name,classId,assistantId,epoch FROM students
+      WHERE termId=? AND active=1 ORDER BY code,name`,term.id).map(assignmentStudent),
+    classes:db.all('SELECT id,name,leadId FROM classes WHERE termId=? ORDER BY name',term.id),
+    users:termStaff(db,term.id)
+  };
 }
 
 function taskVisible(user, task, roster) {
@@ -61,7 +90,8 @@ function taskVisible(user, task, roster) {
 
 function rosterFor(db, user, termId) {
   const classes = collection(db, 'classes', 'termId=? ORDER BY name', termId);
-  const ownClasses = new Set(classes.filter(c => user.role === 'admin' || c.leadId === user.id).map(c => c.id));
+  const ownClasses = new Set(classes.filter(c => user.role === 'admin' ||
+    (user.role === 'lead' && c.leadId === user.id)).map(c => c.id));
   const students = [];
   const frequency = new Map();
   for (const s of collection(db, 'students', 'termId=? ORDER BY code,name', termId)) {
@@ -70,8 +100,8 @@ function rosterFor(db, user, termId) {
         frequency.set(token, (frequency.get(token) || 0) + 1);
       }
     }
-    if (user.role === 'admin' || (s.active && (user.role === 'assistant' ?
-      user.id === s.assistantId : ownClasses.has(s.classId)))) {
+    if (user.role === 'admin' || (s.active && (isAssignee(user.role) ?
+      user.id === s.assistantId : user.role === 'lead' && ownClasses.has(s.classId)))) {
       students.push(s);
       ownClasses.add(s.classId);
     }
@@ -99,10 +129,11 @@ function state(db, user, requested, options = {}) {
   const response = { me, terms, term, users: [me], classes: [], students: [], records: [],
     todos: [], tasks: [], messages: [], links: [], version };
 
+  if (user.role === 'leader') response.assignment = assignment(db,term);
   if (admin) {
     response.compact = options.compact === true;
     response.recordCount = 0;
-    response.users = db.all('SELECT * FROM users ORDER BY createdAt,username').map(u => viewUser(u));
+    response.users = db.all('SELECT * FROM account_users ORDER BY createdAt,username').map(u => viewUser(u));
     response.audit = collection(db, 'audit',
       "action NOT LIKE 'private.%' ORDER BY version DESC LIMIT 120");
   }
@@ -116,7 +147,7 @@ function state(db, user, requested, options = {}) {
   const params = [term.id];
   if (!admin) {
     recordScope += ' AND studentId IN (SELECT s.id FROM students s JOIN classes c ON c.id=s.classId' +
-      ' WHERE s.termId=? AND s.active=1 AND ' + (user.role === 'assistant' ? 's.assistantId' : 'c.leadId') + '=?)';
+      ' WHERE s.termId=? AND s.active=1 AND ' + (isAssignee(user.role) ? 's.assistantId' : 'c.leadId') + '=?)';
     params.push(term.id, user.id);
   }
   // The latest-first index lets SQLite stop after four admin rows. Teachers
@@ -129,8 +160,9 @@ function state(db, user, requested, options = {}) {
     ? db.get('SELECT count(*) AS n FROM records WHERE termId=?', term.id).n
     : response.records.length;
   response.todos = collection(db, 'todos', 'termId=? AND ownerId=? ORDER BY createdAt DESC', term.id, user.id);
-  response.tasks = collection(db, 'tasks', 'termId=? ORDER BY createdAt DESC', term.id)
-    .filter(task => taskVisible(user, task, studentIds));
+  response.tasks = admin ? collection(db, 'tasks', 'termId=? ORDER BY createdAt DESC',term.id) :
+    collection(db, 'tasks', 'termId=? AND (toId=? OR fromId=?) ORDER BY createdAt DESC',term.id,user.id,user.id)
+      .filter(task => taskVisible(user, task, studentIds));
   response.messages = collection(db, 'messages',
     'termId=? AND (toId=? OR fromId=?) ORDER BY createdAt DESC', term.id, user.id, user.id);
   response.links = collection(db, 'links', 'termId=? ORDER BY createdAt DESC', term.id).filter(link => {
@@ -154,7 +186,7 @@ function state(db, user, requested, options = {}) {
       related.add(item.fromId);
       if (item.toId) related.add(item.toId);
     }
-    response.users = db.all('SELECT * FROM users ORDER BY name').filter(u => related.has(u.id)).map(u => ({
+    response.users = db.all('SELECT * FROM account_users ORDER BY name').filter(u => related.has(u.id)).map(u => ({
       ...viewUser(u, u.id === user.id), canContact: recipients.has(u.id)
     }));
   }
@@ -167,4 +199,4 @@ function readFile(db, user, fileId) {
   return exists(db.get('SELECT mime,data FROM files WHERE id=?', fileId));
 }
 
-module.exports = { shape, currentTerm, findStudent, edits, people, state, readFile };
+module.exports = { shape, currentTerm, findStudent, edits, people, state, readFile, assignmentStudent };

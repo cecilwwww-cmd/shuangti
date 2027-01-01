@@ -1,10 +1,10 @@
 export const $ = (s,p=document) => p.querySelector(s);
 export const $$ = (s,p=document) => [...p.querySelectorAll(s)];
 export const E = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-export const ROLE = {assistant:'联席老师',lead:'主讲老师',admin:'管理员'};
+export const ROLE = {assistant:'联席老师',lead:'主讲老师',leader:'组长',admin:'管理员'};
 export const isAdminApp = document.body.dataset.surface === 'admin';
 export const embedded = new URLSearchParams(location.search).get('obsidian') === '1';
-export const VERSION = '2.1.0-beta.2';
+export const VERSION = '2.1.0';
 export const APP = isAdminApp ? '双提主控台' : '双提工作台';
 export function icon(name,size=18) {
   const id = name.replace(/(^|[-_])([a-z0-9])/g,(_,p,x)=>x.toUpperCase());
@@ -99,6 +99,7 @@ export const stored={
  set(k,v){try{if(v==null)localStorage.removeItem('st2.'+k);else localStorage.setItem('st2.'+k,v);}catch{}}
 };
 export function connection() {
+  if(embedded)return hostCommand('connect',{url:''});
   const d=modal('连接机构',
     `<p class="note">向管理员获取工作台地址。同一所机构的老师使用同一个地址。</p>${formField('address','机构地址',stored.get('institution'),'required placeholder="https://school.example.org" autocomplete="url"','url')}<p class="hint">连接后在机构的登录页输入账号。体验数据留在本机。</p>`,
     {submit:'前往登录',onSubmit:({address})=>{

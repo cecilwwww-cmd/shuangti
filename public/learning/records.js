@@ -33,13 +33,8 @@ function relatedTo(ui,r) {
     (r.question && r.lesson && r.question===t.question && r.lesson===t.lesson &&
       (r.stage===t.stage || (r.date===t.date && (qas.has(t.type)||qas.has(r.type)))))));
 }
-export function showRecord(ui,r) {
-  if (!r) return;
-  const student=ui.roster.get(r.studentId);
-  const related=relatedTo(ui,r);
-  if (!student) return;
-  const canEditGates=ui.writable && r.type==='assessment' && r.stage==='三关';
-  const panel=dialog(ui,types[r.type] || '教学记录',`<section class="ly-modal-body">
+function detailFields(ui,r,related){
+  return `
     <div class="ly-row ly-spread">
       <h2>${richText(titleOf(r))}</h2>${r.extra?.grade ? chip('评级 '+r.extra.grade,'ok') : ''}</div>
     <div class="ly-meta">${e(metaOf(ui,r))}</div>
@@ -48,27 +43,61 @@ export function showRecord(ui,r) {
     ${r.version>1?`<details class="ly-detail" data-history>
       <summary>历史版本 · 当前第 ${Number(r.version)} 版</summary><div class="ly-stack"></div>
     </details>`:'<small class="ly-meta">已归档</small>'}
-  </section><div class="ly-modal-foot">
+  `;
+}
+function recordSignature(r,related){
+  return JSON.stringify([r.version,...related.map(row=>[row.id,row.version])]);
+}
+export function showRecord(ui,r) {
+  if (!r) return;
+  const student=ui.roster.get(r.studentId);
+  const related=relatedTo(ui,r);
+  if (!student) return;
+  const canEditGates=ui.writable && r.type==='assessment' && r.stage==='三关';
+  const panel=dialog(ui,types[r.type] || '教学记录',`<section class="ly-modal-body">${detailFields(ui,r,related)}</section><div class="ly-modal-foot">
     ${button(ui,'profile','查看档案','user-round','btn',{id:student.id})}
     ${ui.writable ? button(ui,'ask','继续答疑','message-square-plus','btn',{id:student.id,ref:r.id}) : ''}
     ${ui.writable ? (canEditGates ? button(ui,'gates','修改测评','pencil','btn primary',{id:student.id,week:r.date}) :
       button(ui,'edit',r.type==='board'?'编辑讲评':'编辑记录','pencil','btn primary',{id:r.id})) :
       ui.allowTasks ? button(ui,'task','叮嘱跟进','send','btn primary',{sid:r.studentId,id:r.id}) : ''}
   </div>`);
-  const history=panel.querySelector('[data-history]');
-  if(history)history.ontoggle=async()=>{
-    if(!history.open || history.dataset.loaded)return;
-    const box=history.querySelector('div');
-    box.textContent='正在读取历史版本…';
-    try {
-      const {versions}=await ui.api('/api/records/'+encodeURIComponent(r.id)+'/history');
-      box.innerHTML=versions.map(v=>`<section class="ly-answer">
-        <small>第 ${Number(v.version)} 版 · ${e(ui.users.get(v.editorId)?.name || '原任老师')} · ${e(v.updatedAt?.slice(0,10))}</small>
-        <strong>${richText(v.title)}</strong>${bodyOf({...r,...v})}
-      </section>`).join('');
-      history.dataset.loaded='true';
-    }catch(err){box.textContent=err.message;}
+  const attachHistory=()=>{
+    const history=panel.querySelector('[data-history]');
+    if(history)history.ontoggle=async()=>{
+      if(!history.open || history.dataset.loaded)return;
+      const box=history.querySelector('div');
+      box.textContent='正在读取历史版本…';
+      try {
+        const {versions}=await ui.api('/api/records/'+encodeURIComponent(r.id)+'/history');
+        box.innerHTML=versions.map(v=>`<section class="ly-answer">
+          <small>第 ${Number(v.version)} 版 · ${e(ui.users.get(v.editorId)?.name || '原任老师')} · ${e(v.updatedAt?.slice(0,10))}</small>
+          <strong>${richText(v.title)}</strong>${bodyOf({...r,...v})}
+        </section>`).join('');
+        history.dataset.loaded='true';
+      }catch(err){box.textContent=err.message;}
+    };
   };
+  attachHistory();
+  if(!ui.writable){
+    let shown=recordSignature(r,related);
+    panel.dataset.watch='record';
+    panel.addEventListener('st-live',()=>{
+      ui.reindex();
+      const next=ui.byId.get(r.id);
+      if(!next){panel.close();return;}
+      const others=relatedTo(ui,next),signature=recordSignature(next,others);
+      if(shown===signature)return;
+      shown=signature;r=next;
+      const body=panel.querySelector('.ly-modal-body');
+      const offset=body.scrollTop,history=body.querySelector('[data-history]')?.open;
+      const expanded=body.querySelector('details:not([data-history])')?.open;
+      body.innerHTML=detailFields(ui,r,others);
+      attachHistory();
+      if(history)body.querySelector('[data-history]')?.setAttribute('open','');
+      if(expanded)body.querySelector('details:not([data-history])')?.setAttribute('open','');
+      body.scrollTop=offset;
+    });
+  }
   panel.dataset.recordId=r.id;
 }
 

@@ -262,3 +262,10 @@ dialog::backdrop{background:#16364d40}
 }
 @media(max-width:380px){.toolbar{padding:6px;gap:2px}.toolbar .btn{min-width:28px}.sun{display:none}.entry-brand .tag{display:none}.switches button{padding:4px 5px}.recent-line .ico{display:none}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+
+.recipient-mode{display:inline-flex;align-items:center;gap:6px;align-self:start;justify-self:start}
+[data-task-people] .people{margin-top:0}
+.sheet [hidden]{display:none!important}
+.people .tickline span{overflow-wrap:anywhere}
+.people .tickline small{color:var(--muted);font-size:12px}
+@media(max-width:620px){.people-box{grid-template-columns:1fr}}

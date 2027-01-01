@@ -4,11 +4,13 @@ Node.js 24，单机构、单进程、SQLite。教师与主控台同源，所有�
 
 ## 进入工作台
 
-- GET `/api/health` 返回 `{app:'shuangti',demo}`。GET `/api/config` 返回 `{app:'shuangti',demo,accounts,aiEnabled}`。正式环境的 accounts 为空数组。仅演示模式包含 `accounts:[{username,name,role,password}]`。虚拟账号 lu、gu（联席），zhou（主讲），admin（主控）。
-- POST `/api/login` 传 `{username,password,role}`，POST `/api/activate` 传 `{username,code,password,role}`，POST `/api/password` 传 `{currentPassword,password}`，成功均返回 `{me}`。身份为 assistant、lead、admin。激活与改密自动进入工作台并撤销旧会话。POST `/api/logout` 返回 `{ok:true}`。
-- 使用 `X-Role: assistant`、`X-Role: lead` 或 `X-Role: admin` 指定当前会话。图片和事件流可用 `?role=assistant` 等。仅有一个有效会话时可以省略。身份须与该账号的会话一致。每种身份独立登录，有效期 12 小时，登出只清除当前身份。
+- GET `/api/health` 返回 `{app:'shuangti',demo}`。GET `/api/config` 返回 `{app:'shuangti',demo,accounts,roles,aiEnabled}`，其中 `roles` 为 `['assistant','lead','leader','admin']`。正式环境的 `accounts` 为空数组。仅演示模式包含 `accounts:[{username,name,role,password}]`。默认演示账号为 lu、gu（联席），zhou（主讲），lin（组长），admin（主控）。旧演示库中若 lin 已被占用，组长自动改用空闲账号，请以 `accounts` 为准。
+- POST `/api/login` 传 `{username,password,role}`，POST `/api/activate` 传 `{username,code,password,role}`，POST `/api/password` 传 `{currentPassword,password}`，成功均返回 `{me}`。身份为 assistant、lead、leader、admin。激活与改密自动进入工作台并撤销旧会话。POST `/api/logout` 返回 `{ok:true}`。
+- 使用 `X-Role: assistant`、`X-Role: lead`、`X-Role: leader` 或 `X-Role: admin` 指定当前会话。图片和事件流可用 `?role=assistant` 等。仅有一个有效会话时可以省略。身份须与该账号的会话一致。每种身份独立登录，有效期 12 小时，登出只清除当前身份。
 - 账号是 2–48 个 ASCII 字母、数字、点、下划线、短横线或 @，不区分大小写。密码 10–128 个字符。邀请码单次使用，有效期 48 小时。
-- GET `/api/state?termId=...` 返回 `{me,terms,term,users,classes,students,records,todos,tasks,messages,links,version}`。省略 termId 默认最近的开放学期。无学期时 term 为 null，其余业务数组为空。`me` 为当前账号；管理员看到全部用户，联席和主讲仅看到相关人员与自己。`canContact` 指示老师在本期可以直接联系的人。管理员还可看到 `audit` 最近 120 条非私人操作。所有人只能看到自己的个人待办、私有链接。
+- GET `/api/state?termId=...` 返回 `{me,terms,term,users,classes,students,records,todos,tasks,messages,links,version}`。省略 termId 默认最近的开放学期。无学期时 term 为 null，其余业务数组为空。`me` 为当前账号。管理员看到全部用户，联席、主讲和组长仅看到相关人员与自己。`canContact` 指示老师在本期可以直接联系的人。管理员还可看到 `audit` 最近 120 条非私人操作。所有人只能看到自己的个人待办、私有链接。
+- 仅组长额外获得 `assignment:{students,classes,users}`。开放学期的 `assignment.students` 是本期所有在读学生的精简名单，每人只含 `{id,code,name,classId,assistantId,epoch}`。`assignment.classes` 提供本期 `{id,name,leadId}`，`assignment.users` 提供本期主讲和所有已启用联席、组长的 `{id,name,role,active}`，包含组长本人，方便分给自己。封存或无学期时三组列表均为空。组长日常使用的顶层 `students`、`classes`、`records` 只来自自己当前负责的在读学生。原图、历史、答疑和分析权限也随归属实时变化。
+- 老师发消息及主讲、组长发普通任务时，收件人从顶层 `users` 中筛选 `canContact:true`。主讲可以联系本班在读学生当前的负责老师和所有已启用组长。组长可以联系在本期开班的主讲、所有已启用联席和其他组长。联席可以联系所负责学生的主讲。在岗判断以 `active` 为准。
 - 主控首页给 `/api/state` 加 `compact=1` 后，`recordCount` 仍是本期总条数，`records` 仅含最新四条，点入档案再取全量。仅当账号、学期、列表模式都未切换时，可在状态请求中附上当前 `knownUser`、`knownVersion` 和 `termId`，登录有效且版本一致时返回 `{unchanged:true}`。
 - GET `/api/events` 以 SSE 发送 `{version}`，用 onmessage 触发上述 GET。初次建立连接和重连时也推送，每 20 秒发送一次当前版本。无权限或会话过期重拉状态可得到 401。实时事件不带业务正文。version 是当前账号的变更序号。私人待办仅刷新本人，任务、记录等只提醒相关账号，学期及名册变动通知所有人重新校对归属。重连后客户端拉取有权查看的最新状态，无需手动同步。
 
@@ -18,21 +20,23 @@ Node.js 24，单机构、单进程、SQLite。教师与主控台同源，所有�
 
 | 资源 | 字段及约定 |
 | --- | --- |
-| users | 仅主控。新建 `{username,name,role}`，只可创建 assistant、lead。返回 `{user,code,expiresAt}`。PATCH 支持 `{active,name}`，停用立即撤销会话。POST `/api/users/:id/invite` 重新激活或重置口令，返回同新建。用户状态包括 `active,activated`。 |
+| users | 仅主控。新建 `{username,name,role}`，只可创建 assistant、lead、leader，不能直接更改身份。返回 `{user,code,expiresAt}`。PATCH 支持 `{active,name}`，停用立即撤销会话。POST `/api/users/:id/invite` 重新激活或重置口令，返回同新建。用户状态包括 `active,activated`。 |
 | terms | 仅主控。`{year,season,phase,subject,archived}`。year 为整数，season 为春、暑、秋、寒之一，phase 可空，默认学科高中物理。PATCH `{archived:true}` 封存，false 恢复开放。 |
 | classes | 仅主控。`{termId,name,leadId}`，允许 leadId 为空。 |
-| students | 仅主控。`{termId,code,name,aliases:[],classId,assistantId,active}`，允许 assistantId 为空。PATCH 必须带当前 `epoch`，退出用 active:false。每次变更推进 epoch。附加 `nameAmbiguous,ambiguousNames` 标明同一学期重名及别名冲突。 |
+| students | 仅主控。`{termId,code,name,aliases:[],classId,assistantId,active}`，assistantId 可指定在岗的联席或组长，也可为空。PATCH 必须带当前 `epoch`，退出用 active:false。每次变更推进 epoch。附加 `nameAmbiguous,ambiguousNames` 标明同一学期重名及别名冲突。 |
 | students/batch | 仅主控。POST `{termId,students:[{code,name,classId,assistantId,aliases?},…]}`，1–1500 条，返回 `{students}`。学号在同一学期内唯一。任意一行失败则整批回滚。 |
-| students/transfer | 仅主控。POST `{termId,assistantId,students:[{id,epoch},…]}`，批量转交 1–1500 位在读学生。任一版本变动则整批回滚。由新班主讲或管理员下发给该生的未完成任务随学生转移，保留已完成任务原回执。 |
-| records | 仅本人负责且在读的学生，联席新增 `{termId,studentId,epoch,type,title,body,date,lesson,stage,question,extra:{},image?}`。type 为 board、qa、assessment、correction、checkin、family、homework 或 note，image 为 PNG/JPEG/WebP/GIF 数据 URL，最多 10 MiB。输出带 `id,authorId,createdAt,version,fileId`，图片由 GET `/api/files/:fileId` 按当前归属读取。同生、同类型、同讲次、同环节、同题号且图片相同返回 `{record,duplicate:true}`，不会重复归档。PATCH 需 `{termId,epoch,version}` 及 title、body、extra 中要改的字段，保留原图原作者。 |
+| students/transfer | 主控和组长可 POST `{termId,assistantId,students:[{id,epoch},…]}`，批量转交 1–1500 位在读学生。`assistantId` 是接手联席或组长的 id，显式传 `null` 取消分配。返回 `{students}`，组长仅收到精简字段。任一版本变动则整批回滚。原负责老师立即失去学生档案和相关任务的访问权。接手后，本班主讲或管理员下发的未完成任务随学生转移，已完成任务保留原回执。 |
+| records | 仅本人负责且在读的学生，联席或组长新增 `{termId,studentId,epoch,type,title,body,date,lesson,stage,question,extra:{},image?}`。type 为 board、qa、assessment、correction、checkin、family、homework 或 note，image 为 PNG/JPEG/WebP/GIF 数据 URL，最多 10 MiB。输出带 `id,authorId,createdAt,version,fileId`，图片由 GET `/api/files/:fileId` 按当前归属读取。同生、同类型、同讲次、同环节、同题号且图片相同返回 `{record,duplicate:true}`，不会重复归档。PATCH 需 `{termId,epoch,version}` 及 title、body、extra 中要改的字段，保留原图原作者。 |
 | todos | `{termId,text,due,done}`，due 可空。仅本人可见。DELETE `/api/todos/:id?termId=...`。 |
-| tasks | 主讲或主控新建 `{termId,title,body,due,toId,studentId?,recordId?}`，收件人为关联联席，due 可空。联席 PATCH `{termId,done,feedback}`。附带 `fromId,createdAt,completedAt`。 |
-| messages | POST `{termId,title,body,toIds:[]}`，主控可指定任意已启用老师，主讲与其联席可互发。返回 `{messages:[...]}`。每人独立 `{fromId,toId,createdAt,read}`，收件人 PATCH `{termId,read:true}`。 |
-| links | POST `{termId,title,url,kind,toIds:[]}`，kind 为 feishu 或 web，URL 为 HTTP(S)。主控发布给指定老师，空数组表示所有在用老师。老师新建仅自己可见。附带 `fromId,active`。发布人 PATCH `{termId,active:false}` 停用，也可修改 title、url、kind。 |
+| tasks | POST `{termId,title,body,due,toId,studentId?,recordId?}`，due 可空。主讲、主控和组长可以发普通任务。传 `toId` 返回 `{task}`，改传 `toIds:[…]` 返回 `{tasks}`，每位接收人有独立任务。主控只能派给联席或组长。学生或记录关联任务限主讲和主控用 `toId` 单发给该生当前负责老师。收件人 PATCH `{termId,done,feedback}`，结果附带 `fromId,createdAt,completedAt`。 |
+| messages | POST `{termId,title,body,toIds:[…]}`，主控可指定任意已启用老师，其他身份按 `canContact` 校验。返回 `{messages:[...]}`，每人独立 `{fromId,toId,createdAt,read}`，收件人 PATCH `{termId,read:true}`。 |
+| links | POST `{termId,title,url,kind,toIds?}`，kind 为 feishu 或 web，URL 为 HTTP(S)。主控发给指定老师，空数组表示所有在用老师。其余老师省略 `toIds` 时仅本人可见。组长可指定 `toIds` 分发 `feishu` 链接，空数组表示本期全部可联系老师。接收者看不到其他接收人。仅发布人可 PATCH `{termId,active:false}` 撤回或修改自己的链接。 |
+
+组长发普通任务、消息或飞书链接时，可传 `all:true` 并省略 `toId`、`toIds`，服务端按发送时的可联系人名单逐人投递。后续新增老师不会自动收到以前的群发。任务及消息单独传 `toIds:[]` 会被拒绝。批量定向发送时，只要有一个对象不可联系，整个请求都不会写入。
 
 GET `/api/records/:id/history` 返回 `{record,versions}`，版本从新到旧排列。主讲只读，可见范围随责任班级即时变化。每条记录的 title 最多 200 字符，body 最多 12000 字符，extra 最多 64 KiB、16 层。`type:'assessment',stage:'三关'` 表示按周汇总，date 必须是周一，每生每周只能有一条，重复新增返回 409。
 
-POST `/api/analyze` 传 `{termId,id,epoch?,version?}`，仅具备当前写权限的联席可用。配置 AI 时返回 `{title,body,extra}` 草稿，不自动覆盖老师的修改。客户端确认后单独 PATCH records。
+POST `/api/analyze` 传 `{termId,id,epoch?,version?}`，仅具备当前写权限的联席或组长可用。配置 AI 时返回 `{title,body,extra}` 草稿，不自动覆盖老师的修改。客户端确认后单独 PATCH records。
 
 ## 启动与恢复
 

@@ -1,6 +1,6 @@
 'use strict';
 
-const { id, hash, now, date, text, detail, picture, ensure, exists, unchanged, permit } = require('./fields.cjs');
+const { id, hash, now, date, text, detail, picture, ensure, exists, unchanged, permit, isAssignee } = require('./fields.cjs');
 const { currentTerm, findStudent, edits, shape } = require('./scope.cjs');
 
 const titles = new Map([
@@ -17,7 +17,7 @@ function result(row, duplicate = false) {
 }
 
 function save(db, me, termId, key, body) {
-  permit(me.role === 'assistant');
+  permit(isAssignee(me.role));
   if (key) {
     const row = readRecord(db,key,termId);
     const student = findStudent(db,me,row.studentId,termId,true);
@@ -82,7 +82,7 @@ function history(db, me, key) {
 }
 
 function target(db, me, body) {
-  permit(me.role === 'assistant');
+  permit(isAssignee(me.role));
   const term = currentTerm(db,body.termId,true);
   const row = readRecord(db,body.id,term.id);
   const student = findStudent(db,me,row.studentId,term.id,true);

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light">
+<link rel="icon" href="/book.svg" type="image/svg+xml">
+<link rel="stylesheet" href="/screen.css">
+<title>同网演示 · 双提工作台</title>
+<script src="/screen.js" defer></script>
+</head>
+<body>
+<svg class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+ <symbol id="laptop" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="2"/><path d="M2 20h20"/></symbol>
+ <symbol id="check" viewBox="0 0 24 24"><path d="m5 12 4.5 4.5L19 7"/></symbol>
+ <symbol id="copy" viewBox="0 0 24 24"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h1"/></symbol>
+ <symbol id="arrow" viewBox="0 0 24 24"><path d="M4 12h15m-7-7 7 7-7 7"/></symbol>
+ <symbol id="wifi" viewBox="0 0 24 24"><path d="M2 8a15.5 15.5 0 0 1 20 0M5.5 12a10 10 0 0 1 13 0m-10 4a5.3 5.3 0 0 1 7 0"/><circle cx="12" cy="20" r="1"/></symbol>
+ <symbol id="refresh" viewBox="0 0 24 24"><path d="M21 4v6h-6M3 20v-6h6m11.5-4a8.7 8.7 0 0 0-16-3M3.5 14a8.7 8.7 0 0 0 16 3"/></symbol>
+ <symbol id="time" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+ <symbol id="info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.3"/></symbol>
+</svg>
+<header>
+  <div class="brand"><img src="/book.svg" width="32" height="32" alt=""><strong>双提工作台</strong><span>同网演示</span></div>
+  <div class="private"><svg class="icon" aria-hidden="true"><use href="#laptop"/></svg>仅主持人可见</div>
+</header>
+<main id="main">
+  <div id="loading" role="status">正在准备演示…</div>
+  <section id="intro" hidden>
+    <div class="overline">2026 秋　/　高中物理　/　高二 A 班</div>
+    <h1 tabindex="-1">三位老师，同一堂课</h1>
+    <p class="lead">请让三台电脑连接同一个 Wi-Fi 或有线网络，并用 Obsidian 打开双提教师端。</p>
+    <div class="columns">
+      <div class="block">
+        <div class="line">
+          <h2>选择这台电脑的网络</h2>
+          <button type="button" id="refresh" class="flat"><svg class="icon" aria-hidden="true"><use href="#refresh"/></svg>重新检测</button>
+        </div>
+        <fieldset id="adapters" aria-label="可用的局域网连接"></fieldset>
+        <p id="nonetwork" hidden>暂时没有找到可用的局域网。连上 Wi-Fi 后重新检测，也可以直接在教师端选择「三人演练」。</p>
+        <button class="primary" type="button" id="start" disabled><span>开始同网演示</span><svg class="icon" aria-hidden="true"><use href="#arrow"/></svg></button>
+        <p class="small">仅开放选中的网络，最长 2 小时。演示中请保持启动窗口打开。</p>
+      </div>
+      <aside>
+        <h2>开始后怎么做</h2>
+        <ol>
+          <li><strong>每人一份邀请</strong><p>三人分别使用组长、主讲、联席身份。</p></li>
+          <li><strong>为予安分配联席</strong><p>转交后，在另一台电脑看名单变化。</p></li>
+          <li><strong>一起跟进讲评</strong><p>主讲发任务，两人写反馈，联席评小黑板，组长发飞书链接。</p></li>
+        </ol>
+      </aside>
+    </div>
+  </section>
+  <section id="live" hidden>
+    <div class="line overline"><span id="network"></span><span id="timer"><svg class="icon" aria-hidden="true"><use href="#time"/></svg><span id="remaining"></span></span></div>
+    <div class="line"><h1 tabindex="-1">邀请三位老师</h1><button class="end" type="button" id="stop">结束演示</button></div>
+    <p class="lead" role="status">把邀请分别私发给本人。每人在教师端点「连接机构」，粘贴整条邀请，设置演示密码。</p>
+    <div class="columns">
+      <div class="block">
+        <div class="line"><h2>高二物理 A 班</h2><span id="total" role="status"></span></div>
+        <div id="rows"></div>
+        <p class="small">你用组长邀请。已注册的老师可复制连接码重新加入。</p>
+      </div>
+      <aside>
+        <div class="line steps-head"><h2>课堂进度</h2><span id="progress-total" role="status"></span></div>
+        <ol id="progress" aria-label="课堂进度">
+          <li id="assign"><strong>组长分配学生</strong><p></p></li>
+          <li id="tasks"><strong>主讲布置任务</strong><p></p></li>
+          <li id="feedback"><strong>两人反馈并完成</strong><p></p></li>
+          <li id="boards"><strong>联席讲评小黑板</strong><p></p></li>
+          <li id="links"><strong>组长分发飞书链接</strong><p></p></li>
+        </ol>
+      </aside>
+    </div>
+  </section>
+  <section id="done" hidden>
+    <svg class="mark icon" aria-hidden="true"><use href="#check"/></svg>
+    <h1 tabindex="-1">本场演示已结束</h1>
+    <p class="lead" id="closed">三位老师已断开连接，可以关闭此页。下次双击启动文件即可准备新的演示。</p>
+  </section>
+  <p id="issue" role="alert" hidden></p>
+  <footer id="help" hidden>
+    <div><svg class="icon" aria-hidden="true"><use href="#info"/></svg>仅用虚拟资料和临时密码。演示结束后清除本场数据，不影响正式档案。</div>
+    <details>
+      <summary>连接不成功</summary>
+      <p>三台电脑应使用同一网络，电脑之间需要能互相访问。访客 Wi-Fi 可能限制互访。确认三人都用正式版教师端，并核对邀请是否来自本次演示。</p>
+      <p>若现场网络不允许互访，请在教师端返回本机，点击「三人演练」。一台电脑即可切换三个身份。</p>
+    </details>
+  </footer>
+</main>
+<div id="toast" role="status" hidden></div>
+<dialog id="confirm" aria-labelledby="confirm-title">
+  <h2 id="confirm-title">结束本场演示？</h2>
+  <p>其他老师将断开连接，本场邀请会失效，演示数据将被清除。</p>
+  <div class="actions"><button type="button" data-dismiss autofocus>继续演示</button><button type="button" class="primary" id="end">确认结束</button></div>
+</dialog>
+<dialog id="manual" aria-labelledby="copy-title">
+  <h2 id="copy-title">手动复制</h2>
+  <p>浏览器未能自动复制。请全选下方内容，按 Ctrl + C，再私发给本人。</p>
+  <textarea readonly rows="5" aria-label="仅限本人的邀请" spellcheck="false" autocomplete="off"></textarea>
+  <div class="actions"><button type="button" id="select">全选</button><button type="button" data-dismiss class="primary">关闭</button></div>
+</dialog>
+<template id="teacher">
+ <div class="teacher">
+  <span class="avatar" aria-hidden="true"></span>
+  <div class="name"><strong></strong><span></span></div>
+  <span class="status"></span>
+  <button class="copy" type="button"><svg class="icon" aria-hidden="true"><use href="#copy"/></svg><span></span></button>
+ </div>
+</template>
+</body>
+</html>

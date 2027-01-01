@@ -1,22 +1,21 @@
 'use strict';
 
-const { id, now, text, flag, array, ensure, unchanged, permit, exists } = require('./fields.cjs');
-const { username, viewUser, issueInvite } = require('./auth.cjs');
-const { shape } = require('./scope.cjs');
+const { id, now, text, flag, array, ensure, unchanged, permit, exists, isAssignee } = require('./fields.cjs');
+const { username, addUser, viewUser, issueInvite } = require('./auth.cjs');
+const { shape, assignmentStudent } = require('./scope.cjs');
 
 function account(db, me, key, body, reset, demoNames) {
   permit(me.role === 'admin');
   if (!key) {
-    ensure(['lead','assistant'].includes(body.role), '请先选择联席或主讲');
+    ensure(body.role === 'lead' || isAssignee(body.role), '请先选择联席、主讲或组长');
     const login = username(body.username);
     unchanged(!db.get('SELECT 1 FROM users WHERE username=?', login), '账号已经存在，请使用其他账号');
     key = id();
-    db.run('INSERT INTO users(id,name,username,role,createdAt) VALUES(?,?,?,?,?)',
-      key, text(body.name, 60), login, body.role, now());
+    const user = addUser(db,{id:key,name:text(body.name,60),username:login,role:body.role});
     db.audit(me.id, 'user.create', key);
-    return issueInvite(db, db.get('SELECT * FROM users WHERE id=?',key));
+    return issueInvite(db,user);
   }
-  const row = exists(db.get('SELECT * FROM users WHERE id=?', key));
+  const row = exists(db.get('SELECT * FROM account_users WHERE id=?', key));
   permit(row.role !== 'admin');
   if (reset) {
     unchanged(row.active, '请先启用该老师');
@@ -34,7 +33,7 @@ function account(db, me, key, body, reset, demoNames) {
     db.run('DELETE FROM invites WHERE userId=?', key);
   }
   db.audit(me.id, !enabled ? 'user.disable' : row.active ? 'user.update' : 'user.enable', key);
-  return { user:viewUser(db.get('SELECT * FROM users WHERE id=?',key)) };
+  return { user:viewUser(db.get('SELECT * FROM account_users WHERE id=?',key)) };
 }
 
 function period(db, me, key, body) {
@@ -63,8 +62,9 @@ function period(db, me, key, body) {
 
 function teacher(db, targetId, role, previous) {
   if (targetId == null || targetId === '') return null;
-  const row = db.get('SELECT * FROM users WHERE id=?', text(targetId,60));
-  ensure(row?.role === role && (row.active || targetId === previous), '请选择相应身份并已启用的老师');
+  const row = db.get('SELECT id,role,active FROM account_users WHERE id=?', text(targetId,60));
+  const matches = role === 'assistant' ? isAssignee(row?.role) : row?.role === role;
+  ensure(matches && (row.active || targetId === previous), '请选择相应身份并已启用的老师');
   return row.id;
 }
 
@@ -86,10 +86,18 @@ function classroom(db, me, termId, key, body) {
   return { class: db.get('SELECT * FROM classes WHERE id=?',key) };
 }
 
+// Pending student work follows the current assignment, without changing
+// completed feedback or handing over a previous classroom's directions.
+function movePending(db, key, leadId, assistantId) {
+  db.run(`UPDATE tasks SET toId=? WHERE studentId=? AND done=0
+    AND (fromId=? OR fromId IN (SELECT id FROM users WHERE role='admin'))`,
+    assistantId,key,leadId);
+}
+
 function student(db, me, termId, key, body) {
   permit(me.role === 'admin');
   const prior = key ? exists(db.get('SELECT * FROM students WHERE id=? AND termId=?',key,termId)) : null;
-  if (prior) unchanged(body.epoch === prior.epoch, '另一位管理员刚刚改过分工，请刷新后再试');
+  if (prior) unchanged(body.epoch === prior.epoch, '学生资料或分工已经变更，请刷新后再试');
   const classId = text(body.classId ?? prior?.classId,60);
   const group = db.get('SELECT * FROM classes WHERE id=? AND termId=?',classId,termId);
   ensure(group, '请选择本学期的班级');
@@ -105,11 +113,7 @@ function student(db, me, termId, key, body) {
     db.run(`UPDATE students SET code=?,name=?,aliases=?,classId=?,assistantId=?,active=?,epoch=epoch+1
       WHERE id=?`,code,name,aliases,classId,assistantId,active,key);
     if (assistantId && active && (prior.assistantId !== assistantId || !prior.active)) {
-      // Pending student work can follow the student. Never transfer another lead's
-      // directions into a different classroom or change a completed feedback trail.
-      db.run(`UPDATE tasks SET toId=? WHERE studentId=? AND done=0
-        AND (fromId=? OR fromId IN (SELECT id FROM users WHERE role='admin'))`,
-        assistantId,key,group.leadId);
+      movePending(db,key,group.leadId,assistantId);
     }
   } else {
     key = id();
@@ -141,20 +145,32 @@ function batch(db, me, termId, body) {
 }
 
 function transfer(db, me, termId, body) {
-  permit(me.role === 'admin');
+  permit(me.role === 'admin' || me.role === 'leader');
   ensure(Array.isArray(body.students) && body.students.length && body.students.length <= 1500,
     '每次请选择 1–1500 位学生');
+  ensure(body.assistantId === null || (typeof body.assistantId === 'string' && body.assistantId.trim()),
+    '请指定接手的联席或组长，取消分配请明确传入 null');
   const assistantId = teacher(db,body.assistantId,'assistant');
-  ensure(assistantId, '请选择接手联席');
   const seen = new Set();
   const students = body.students.map(entry => {
     const key = text(entry?.id,60);
     ensure(!seen.has(key),'不能重复选择同一名学生');
     seen.add(key);
-    const prev = db.get('SELECT * FROM students WHERE id=? AND termId=?',key,termId);
+    const prev = db.get(`SELECT s.*,c.leadId FROM students s JOIN classes c ON c.id=s.classId
+      WHERE s.id=? AND s.termId=?`,key,termId);
     unchanged(prev?.active && entry.epoch === prev.epoch,'部分学生的分工已经变化，请刷新后整批重试');
-    if (prev.assistantId === assistantId) return shape('students',prev);
-    return student(db,me,termId,key,{assistantId,epoch:entry.epoch}).student;
+    // Keep this narrow update separate from the admin-only student editor.
+    const { leadId, ...result } = prev;
+    if (prev.assistantId !== assistantId) {
+      db.run('UPDATE students SET assistantId=?,epoch=epoch+1 WHERE id=?',assistantId,key);
+      if (assistantId) movePending(db,key,leadId,assistantId);
+      db.audit(me.id,'student.transfer',key,termId,{
+        previousClass:prev.classId,previousAssistant:prev.assistantId,classId:prev.classId,assistantId,active:true
+      });
+      result.assistantId = assistantId;
+      result.epoch++;
+    }
+    return me.role === 'leader' ? assignmentStudent(result) : shape('students',result);
   });
   return { students };
 }

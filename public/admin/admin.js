@@ -1,4 +1,5 @@
-import { $, $$, E, ROLE, icon, btn, ibtn, tag, option, empty, modal, ask,
+import { invitationTarget, formatInvitation, accountName, sameTarget, teacherRoles } from '../invitation.js';
+import { $, $$, E, ROLE, icon, btn, ibtn, tag, option, empty, modal, ask, embedded, hostCommand,
   formField, termFull, termName, className, personName, relevant, safeId, toast } from '../base.js';
 import { sendMessage, sendTask, editLink } from '../sharing.js';
 
@@ -11,10 +12,13 @@ const select = (name,label,options,selected='',required=false) =>
 const heading = (title,controls='',note='') => `<div class="page-heading">
   <div><h1>${E(title)}</h1>${note?`<p class="ad-sub">${E(note)}</p>`:''}</div>
   <div class="inline wrap">${controls}</div></div>`;
-const userLabel = u=>u.name+' · '+u.username+(u.active?'':'（停用）');
+const isAdvisor = u=>u.role==='assistant'||u.role==='leader';
+const roleChoices = ctx=>teacherRoles(ctx.config).map(role=>[role,ROLE[role]]);
+const advisorLabel = u=>(u.role==='leader'?'组长 · ':'')+u.name;
+const userLabel = u=>advisorLabel(u)+' · '+u.username+(u.active?'':'（停用）');
 const staff = s=>s.users.filter(u=>u.role!=='admin');
 const teacherChoices = (s,role,assigned='')=>[['','暂不分配'],...s.users
-  .filter(u=>u.role===role&&(u.active || u.id===assigned)).map(u=>[u.id,userLabel(u)])];
+  .filter(u=>(role==='assistant'?isAdvisor(u):u.role===role)&&(u.active || u.id===assigned)).map(u=>[u.id,userLabel(u)])];
 const classChoices = s=>s.classes.map(c=>[c.id,c.name]);
 const status = u=>!u.active ? tag('已停用','quiet') : u.activated ? tag('已激活','green') : tag('待激活','amber');
 const userAt = (s,id)=>s.users.find(u=>u.id===id);
@@ -43,9 +47,9 @@ function home(ctx) {
   if(start) {
     const steps=[
       ['terms','开设课程','选年份、季节和期次',!!term,'term'],
-      ['staff','邀请老师','分配联席与主讲账号',users.some(u=>u.active),'invite'],
+      ['staff','邀请老师','开通老师账号，私发邀请',users.some(u=>u.active),'invite'],
       ['classes','建立班级','指定班级与主讲关系',!!s.classes.length,'class'],
-      ['roster','加入学生','粘贴名单并选择联席',false,'batch']
+      ['roster','加入学生','粘贴名单并选择负责老师',false,'batch']
     ];
     return opening+`<section class="card ad-panel"><h2>准备新学期</h2>
       ${steps.map(([view,title,sub,done,act],i)=>{
@@ -71,15 +75,15 @@ function home(ctx) {
     <span>${E(r.title)}</span><small>${E(r.date.slice(5).replace('-','/'))}</small>${icon('chevron-right',15)}</button>`).join('');
   return opening+`<div class="ad-split"><div class="ad-main"><div class="card ad-panel">
     <div class="between"><h2>班级分工</h2>${nav('classes','全部班级','arrow-right')}</div>
-    <p class="ad-sub">${all.length-missingAssistants} 位学生已有联席</p>
+    <p class="ad-sub">${all.length-missingAssistants} 位学生已有负责老师</p>
     ${groups.slice(0,4).map(c=>`<button type="button" class="ad-class" data-ad="roster" data-key="${E(c.id)}">
       <span><strong>${E(c.name)}</strong><small>主讲　${badge(s,c.leadId)}</small></span>
       <span class="ad-load"><span>${c.assigned} / ${c.n} 人已分配</span>
-      <progress aria-label="联席已分配" max="${c.n||1}" value="${c.assigned}"></progress></span>${icon('chevron-right',16)}</button>`).join('')||empty('没有班级')}
+      <progress aria-label="已有负责老师" max="${c.n||1}" value="${c.assigned}"></progress></span>${icon('chevron-right',16)}</button>`).join('')||empty('没有班级')}
     </div><section class="card ad-panel"><div class="between"><h2>最近归档</h2>${nav('students','学生档案','arrow-right')}</div>
-    ${latest||empty('暂时没有教学记录','联席保存后将自动显示。')}</section></div>
+    ${latest||empty('暂时没有教学记录','老师保存后将自动显示。')}</section></div>
     <div class="ad-column"><section class="card ad-panel"><h2>需要关注</h2>
-      ${line('roster','学生待分配联席',missingAssistants,true)}${line('classes','班级缺少主讲',missingLeads)}
+      ${line('roster','学生待分配老师',missingAssistants,true)}${line('classes','班级缺少主讲',missingLeads)}
       ${line('staff','老师尚未激活',invites)}${line('tasks','任务待反馈',todo)}
     </section><section class="card ad-panel"><h2>机构协作</h2><div class="ad-shortcuts">
       ${ctx.canSend?button('task','发任务','','list-checks')+button('publish','分发资料','','link-2'):
@@ -123,55 +127,71 @@ function toggleTerm(ctx,id) {
   });
 }
 
-function issueCard(ctx,{user,code,expiresAt}) {
-  const remote=location.protocol==='https:'&&!ctx.config.demo;
-  const details=[remote?location.origin+'/':'','双提工作台 · '+ROLE[user.role],
-    '账号　'+user.username,'一次性邀请码　'+code,'有效期至　'+stamp(expiresAt),
-    '选择对应身份，点击「首次使用或重置密码」设置自己的密码。'].filter(Boolean).join('\n');
-  const d=modal(user.name+'的邀请',`<p>仅私发给本人。关闭后无法再次查看，可在老师账号里重新签发。</p>
-    <textarea readonly class="ad-invite" rows="7" aria-label="邀请内容">${E(details)}</textarea>
-    ${remote?'':`<p class="ad-hint">${ctx.config.demo?'当前是本机体验，邀请码仅供本机试用。':'当前是本机服务，异地教师还需机构提供的 HTTPS 地址。'}</p>`}
-    <p class="hint" aria-live="polite" data-copy-result></p>`,
-    {foot:btn('','完成','data-dismiss')+btn('copy','复制邀请','data-copy','primary')});
-  $('[data-copy]',d).onclick=async()=>{
+function issueCard(target,result) {
+  const {user}=result;
+  const demo=target.mode==='demo',local=target.mode==='local';
+  const note=demo?'仅供本机演示，不能加入正式机构。':local?
+    '仅供同一台电脑使用。其他电脑上的老师需要机构邀请。':
+    '请单独发给'+user.name+'。对方设置密码后，邀请码即失效。';
+  const d=modal(user.name+'的邀请',`<p>${E(note)}</p>
+    <textarea readonly class="ad-invite" rows="10" aria-label="邀请内容" autocomplete="off" spellcheck="false"></textarea>
+    <p class="ad-hint" role="status" data-copy-result>关闭后无法再查看，可到「老师账号」重新签发。</p>`,
+    {foot:btn('','完成','data-dismiss')+btn('copy','复制邀请','data-copy','primary'),onClose:clear});
+  const area=$('.ad-invite',d),copy=$('[data-copy]',d),status=$('[data-copy-result]',d);
+  area.value=formatInvitation(target,result);
+  function clear(){
+    area.value='';
+    copy.onclick=null;
+    window.removeEventListener('pagehide',clear);
+  }
+  window.addEventListener('pagehide',clear,{once:true});
+  copy.onclick=async()=>{
+    copy.disabled=true;
     try {
-      await navigator.clipboard.writeText(details);
-      $('[data-copy-result]',d).textContent='已复制邀请，请单独发给本人。';
+      await navigator.clipboard.writeText(area.value);
+      status.textContent=demo||local?'已复制。仅供本机使用。':'已复制邀请，请单独发给本人。';
     } catch {
-      $('textarea',d).select();
-      $('[data-copy-result]',d).textContent='已选中，请按 Ctrl / ⌘ + C 复制。';
-    }
+      if(!d.open)return;
+      area.focus();area.select();
+      status.textContent='已选中，请按 Ctrl + C 或 ⌘ + C 复制。';
+    }finally{copy.disabled=false;}
   };
 }
 
-function showIssuedInvite(ctx,result) {
-  issueCard(ctx,result);
-  // The write has succeeded. A network hiccup when refreshing the list should
-  // never leave a second "issue code" action behind the new invitation.
-  void ctx.refresh().catch(()=>toast('邀请码已生成，名单暂未刷新。请保留邀请码，恢复连接后刷新名单。'));
+async function issue(ctx,path,values) {
+  const target=invitationTarget(ctx.config);
+  const config=await ctx.api('/api/config');
+  if(values.role&&!teacherRoles(config).includes(values.role))throw new Error('当前机构未开通这一身份，请重新选择。');
+  if(!sameTarget(target,invitationTarget(config))){
+    throw new Error('当前机构已切换。请重新登录后再签发。');
+  }
+  const result=await ctx.api(path,values);
+  issueCard(target,result);
+  // The write has succeeded. A failed refresh must not leave another issue
+  // action behind the single-use invitation.
+  void ctx.refresh().catch(()=>toast('邀请已生成，名单暂未刷新。请先复制邀请，稍后再刷新名单。'));
 }
 
 function invite(ctx,user) {
   if(user) {
-    return ask('重新签发邀请码','为 '+user.name+' 重新签发后，旧密码、原邀请码和已登录的会话都会失效。','重新签发',async()=>{
-      const result=await ctx.api('/api/users/'+safeId(user.id)+'/invite',{});
-      showIssuedInvite(ctx,result);
-    });
+    return ask('重新签发邀请码','确认给'+user.name+'（'+ROLE[user.role]+' · '+user.username+'）重新签发？旧密码和原邀请码会立即失效，已登录的设备也会退出。','重新签发',
+      ()=>issue(ctx,'/api/users/'+safeId(user.id)+'/invite',{}));
   }
+  const {mode}=invitationTarget(ctx.config);
+  const note=mode==='demo'?'当前是本机体验，请只用虚构姓名和账号。':mode==='local'?
+    '当前服务仅限本机。要邀请其他电脑上的老师，请先连接机构。':
+    '只需私发邀请，老师会自行设置密码。';
   modal('邀请老师',field('name','姓名','',60,'autocomplete="off" autofocus')+
-    select('role','身份',[['assistant','联席老师'],['lead','主讲老师']],'assistant',true)+
-    field('username','登录账号','',48,'minlength="2" autocomplete="off" placeholder="例如 lu.teacher"')+
-    '<p class="ad-hint">账号使用字母、数字或 . _ @ -。老师收到一次性邀请码后，自行设置密码。</p>',
-    {submit:'生成邀请码',onSubmit:async values=>{
-      const result=await ctx.api('/api/users',values);
-      showIssuedInvite(ctx,result);
-    }});
+    select('role','身份',roleChoices(ctx),'assistant',true)+
+    field('username','登录账号','',48,'minlength="2" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="例如 lu.teacher"')+
+    '<p class="ad-hint">账号可用字母、数字和 . _ @ -。'+note+'</p>',
+    {submit:'生成邀请码',onSubmit:values=>issue(ctx,'/api/users',{...values,username:accountName(values.username)})});
 }
 
 function editStaff(ctx,u) {
   const active=relevant(ctx.state);
   const affected=u.role==='lead'?ctx.state.classes.filter(c=>c.leadId===u.id).length:active.filter(s=>s.assistantId===u.id).length;
-  const builtIn=ctx.config.accounts.some(a=>a.username===u.username);
+  const builtIn=ctx.config.accounts?.some(a=>a.username===u.username);
   const d=modal('管理老师账号',`<p class="metadata">${ROLE[u.role]} · ${E(u.username)} ${status(u)}</p>
     ${field('name','姓名',u.name)}
     <div class="ad-account">${u.active&&!builtIn?button('reissue','重新签发邀请码','','key-round'):''}
@@ -210,7 +230,7 @@ function editStudent(ctx,student) {
   const d=modal(old?'编辑与转交':'新增学生',`<div class="ad-pair">${field('name','学生姓名',old?.name||'',60,'autofocus')}
     ${field('code','学号',old?.code||'',60,'placeholder="保留前导零"')}</div>
     ${select('classId','班级',classChoices(s),selectedClass,true)}
-    ${select('assistantId','负责联席',teacherChoices(s,'assistant',old?.assistantId),old?.assistantId||'')}
+    ${select('assistantId','负责老师',teacherChoices(s,'assistant',old?.assistantId),old?.assistantId||'')}
     ${formField('aliases','别名（可选）',old?.aliases?.join('、')||'','placeholder="ClassIn 昵称或其他称呼，用顿号分隔"')}
     <p data-change class="ad-hint" role="status"></p>`,
     {submit:old?'保存分配':'确认新增',onSubmit:async values=>{
@@ -233,8 +253,8 @@ function toggleStudent(ctx,student) {
   const termId=ctx.state.term.id;
   const action=student.active?'办理退出':'恢复在读';
   ask(action,student.name+'（'+student.code+'）'+(student.active?
-    '退出本学期后，联席和主讲都将无法访问该档案。主控台保留全部历史，可恢复在读。':
-    '将恢复到原班级和联席名下，档案会对相关老师重新开放。'),action,async()=>{
+    '退出本学期后，负责老师和主讲都将无法访问该档案。主控台保留全部历史，可恢复在读。':
+    '将恢复到原班级和负责老师名下，档案会对相关老师重新开放。'),action,async()=>{
     await ctx.api('/api/students/'+safeId(student.id),{termId,epoch:student.epoch,active:!student.active},'PATCH');
     await ctx.refresh();toast(student.active?'学生已退出，历史记录仍保留':'已恢复在读');
   });
@@ -261,7 +281,7 @@ function parseList(source,students) {
 function batch(ctx) {
   const s=ctx.state,termId=s.term.id;
   const d=modal('批量加入学生',select('classId','加入班级',classChoices(s),ctx.params.classId||s.classes[0]?.id,true)+
-    select('assistantId','负责联席',teacherChoices(s,'assistant'),ctx.params.assistantId||'')+
+    select('assistantId','负责老师',teacherChoices(s,'assistant'),ctx.params.assistantId||'')+
     formField('rows','粘贴名单','','rows="6" required placeholder="学号&#9;姓名&#9;别名（可选）&#10;A001&#9;小禾&#10;A002&#9;沐川"','textarea')+
     `<p class="ad-hint" role="status" data-preview></p>`,
     {submit:'确认加入',onSubmit:async ({classId,assistantId,rows})=>{
@@ -275,7 +295,7 @@ function batch(ctx) {
     submit.disabled=true;
     try{
       const rows=parseList(entry.value,s.students);
-      preview.textContent=rows.length?`共 ${rows.length} 人，${rows.slice(0,3).map(r=>r.name).join('、')}${rows.length>3?'等':''}。请确认班级与联席。`:
+      preview.textContent=rows.length?`共 ${rows.length} 人，${rows.slice(0,3).map(r=>r.name).join('、')}${rows.length>3?'等':''}。请确认班级与负责老师。`:
         '从表格复制学号和姓名两列，每行一人。学号重复时整批保留原状。';
       submit.disabled=!rows.length;
     }catch(error){preview.textContent=error.message;}
@@ -286,13 +306,13 @@ function batch(ctx) {
 function transfer(ctx,rows) {
   const s=ctx.state,termId=s.term.id;
   const sample=rows.slice(0,4).map(st=>st.name+'（'+st.code+'）').join('、');
-  modal('批量转交联席',`<p>${E(sample)}${rows.length>4?'等':''}，共 ${rows.length} 人。</p>
-    ${select('assistantId','接手联席',[['','选择一位联席'],...teacherChoices(s,'assistant').slice(1)],'',true)}
+  modal('批量转交学生',`<p>${E(sample)}${rows.length>4?'等':''}，共 ${rows.length} 人。</p>
+    ${select('assistantId','接手老师',[['','选择负责老师'],...teacherChoices(s,'assistant').slice(1)],'',true)}
     <p class="ad-hint">原图和历史记录随学生转交。若名单已变化，整批暂不调整。</p>`,
     {submit:'确认转交',onSubmit:async ({assistantId})=>{
       const students=rows.map(({id,epoch})=>({id,epoch}));
       await ctx.api('/api/students/transfer',{termId,students,assistantId});
-      await ctx.refresh();toast('已更新 '+rows.length+' 位学生的联席分工');
+      await ctx.refresh();toast('已更新 '+rows.length+' 位学生的分工');
     }});
 }
 
@@ -315,8 +335,10 @@ function directory(ctx,page){
   const selected=new Set();
   let shown=[];
   if(ctx.view==='staff'){
-    title='老师账号';controls=mainButton('invite','邀请老师','user-plus');
-    filters=filter('身份','role',[['','所有身份'],['lead','主讲老师'],['assistant','联席老师']],q.role)+
+    title='老师账号';
+    controls=(embedded&&!ctx.config.demo?button('teacher-window','打开教师端','','external-link'):'')+
+      mainButton('invite','邀请老师','user-plus');
+    filters=filter('身份','role',[['','所有身份'],...roleChoices(ctx)],q.role)+
       filter('激活状态','status',[['','全部状态'],['pending','待激活'],['on','已激活'],['off','已停用']],q.status);
     columns=['老师 · 账号','身份','本期分工','状态','操作'];
     none='还没有老师账号';
@@ -329,13 +351,13 @@ function directory(ctx,page){
   }else if(ctx.view==='classes'){
     title='班级与主讲';controls=editing?mainButton('class','新建班级'):'';
     filters=filter('主讲','leadId',[['','全部主讲'],['pending','待分配'],...adults.filter(u=>u.role==='lead').map(u=>[u.id,u.name])],q.leadId);
-    columns=['班级','主讲','联席','学生','操作'];none='本期还没有班级';
+    columns=['班级','主讲','负责老师','学生','操作'];none='本期还没有班级';
     rows=()=>s.classes.filter(c=>match(c.name,personName(s,c.leadId))&&
       (!q.leadId||(q.leadId==='pending'?missing(s,c.leadId):q.leadId===c.leadId)));
     format=c=>{
       const list=active.filter(st=>st.classId===c.id);
       const names=new Set(list.filter(st=>!unassigned(s,st)).map(st=>st.assistantId));
-      return row(cell(`<strong>${E(c.name)}</strong>`),cell(badge(s,c.leadId),'主讲'),cell(names.size+' 人','联席'),
+      return row(cell(`<strong>${E(c.name)}</strong>`),cell(badge(s,c.leadId),'主讲'),cell(names.size+' 人','负责老师'),
         cell(list.length+' 人','学生'),cell(button('roster','名单',c.id)+(editing?button('class','编辑',c.id):''),'','ad-actions'));
     };
   }else{
@@ -343,9 +365,9 @@ function directory(ctx,page){
     controls=editing?(s.classes.length?button('batch','批量加入','','clipboard-list','')+mainButton('student','新增学生','user-plus'):
       nav('classes','先建班级','school','primary')):'';
     filters=filter('班级','classId',[['','全部班级'],...classChoices(s)],q.classId)+
-      filter('联席','assistantId',[['','全部联席'],...adults.filter(u=>u.role==='assistant').map(u=>[u.id,u.name])],q.assistantId)+
-      filter('学生状态','status',[['','在读学生'],['pending','待分配联席'],['off','已退出']],q.status);
-    columns=[...(pick?['<input type="checkbox" aria-label="全选本页" data-all>']:[]),'学生 · 学号','班级','主讲','负责联席','操作'];
+      filter('负责老师','assistantId',[['','全部负责老师'],...adults.filter(isAdvisor).map(u=>[u.id,advisorLabel(u)])],q.assistantId)+
+      filter('学生状态','status',[['','在读学生'],['pending','待分配老师'],['off','已退出']],q.status);
+    columns=[...(pick?['<input type="checkbox" aria-label="全选本页" data-all>']:[]),'学生 · 学号','班级','主讲','负责老师','操作'];
     none='本期还没有学生';
     rows=()=>s.students.filter(st=>(q.status==='off'?!st.active:st.active&&(q.status!=='pending'||unassigned(s,st)))&&
       (!q.classId||st.classId===q.classId)&&(!q.assistantId||st.assistantId===q.assistantId)&&
@@ -354,7 +376,7 @@ function directory(ctx,page){
       const c=s.classes.find(c=>c.id===st.classId);
       return row(...(pick?[cell(st.active?`<input type="checkbox" data-pick="${E(st.id)}" aria-label="选择${E(st.name)}" ${selected.has(st.id)?'checked':''}>`:'','','ad-check')]:[]),
         cell(`<button type="button" class="ad-person" data-ad="profile" data-key="${E(st.id)}">${pair(st.name,st.code)}</button>`),
-        cell(E(c?.name),'班级'),cell(badge(s,c?.leadId),'主讲'),cell(badge(s,st.assistantId),'联席'),
+        cell(E(c?.name),'班级'),cell(badge(s,c?.leadId),'主讲'),cell(badge(s,st.assistantId),'负责老师'),
         cell(editing?((st.active?button('student','编辑与转交',st.id):'')+button('exit',st.active?'退出':'恢复',st.id,'',st.active?'text danger':'text')):
           (st.active?button('profile','查看',st.id):tag('已退出','quiet')),'','ad-actions'));
     };
@@ -372,7 +394,7 @@ function directory(ctx,page){
     const block=$('[data-selected]',root);
     if(block) {
       block.hidden=!selected.size;
-      block.innerHTML=`<span>已选 ${selected.size} 人</span>${button('clear','取消选择')}${button('transfer','转交联席','','arrow-right-left','primary')}`;
+      block.innerHTML=`<span>已选 ${selected.size} 人</span>${button('clear','取消选择')}${button('transfer','转交学生','','arrow-right-left','primary')}`;
     }
   }
   function render(){
@@ -477,6 +499,7 @@ export function renderAdmin(ctx,page) {
         case 'term': return newTerm(ctx);
         case 'archive': return toggleTerm(ctx,id);
         case 'switch': await ctx.switchTerm(id);return;
+        case 'teacher-window': if(embedded&&!ctx.config.demo)hostCommand('teacher-window');return;
         case 'invite': return invite(ctx);
         case 'staff': return editStaff(ctx,userAt(s,id));
         case 'class': return classroom(ctx,s.classes.find(c=>c.id===id));

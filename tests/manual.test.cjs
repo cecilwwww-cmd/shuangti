@@ -35,10 +35,32 @@ test('使用手册的页内链接、图名和版本有效',() => {
       assert(fs.existsSync(path.join(source,manifest.images[id].src)))
     }
   }
-  for(const slug of ['start/activate','term/history','boards/add','task/reply','assign/task','inbox/message','people/reset','restore/restore']) assert(addresses.has(slug))
+  for(const slug of ['start/connect','start/activate','term/history','boards/add','task/reply','team/assign','team/share','team/task','assign/task','assign/group','inbox/message','people/reset','restore/restore','deploy/host','update/first','update/backup']) assert(addresses.has(slug))
+  const front = fs.readFileSync(path.join(source,'home.html'),'utf8')
+  for(const [,slug] of front.matchAll(/href="index\.html#([^"]+)"/g))assert(addresses.has(slug),'首页目标不存在 '+slug)
+  for(const name of ['README.md','CHANGELOG.md']){
+    const md = fs.readFileSync(path.join(source,'..',name),'utf8')
+    for(const [,slug] of md.matchAll(/[/]shuangti[/]guide[/]#([\w/-]+)/g))assert(addresses.has(slug),name+' 目标不存在 '+slug)
+  }
 })
 
-test('离线与在线发行页始终按两个身份包和三个系统构建，发现损坏时停止', t => {
+test('教师邀请、组长分工、登录与升级说明保留角色边界和兼容提示', () => {
+  const guide = get('guide.js','ST_GUIDE')
+  const body = slug => {
+    const item=guide.find(p=>p.slug===slug)
+    return item.lead+item.sections.map(section=>section.title+section.html).join('')
+  }
+  for(const role of ['联席老师','主讲老师','组长','管理员'])assert(body('intro').includes(role))
+  for(const entry of ['粘贴完整邀请','机构连接码','生成设备码','一次性邀请码','HTTPS','本机示例班'])assert(body('start').includes(entry))
+  for(const entry of ['本期在读学生','联席分配','飞书链接','普通任务','升级机构服务'])assert(body('team').includes(entry))
+  assert.match(body('lead'),/主讲只读|对主讲只读/)
+  assert.match(body('admin'),/打开教师端/)
+  for(const entry of ['beta.2','beta.1','主控台','直连 2.0','勿覆盖','旧服务'])assert(body('update').includes(entry))
+  const text=guide.map(x=>body(x.slug)).join('')
+  assert.doesNotMatch(text,/STC1-|\bST_[A-Z_]+\b|127\.0\.0\.1|localhost|school\.example\.org|node server\//i)
+})
+
+test('离线与在线发行页始终按两类安装包和三种平台构建，发现损坏时停止', t => {
   const temp = fs.mkdtempDisposableSync(path.join(os.tmpdir(),'st-manual-test-'))
   assert.equal(path.resolve(path.dirname(temp.path)),path.resolve(os.tmpdir()))
   t.after(()=>temp.remove())
@@ -54,6 +76,10 @@ test('离线与在线发行页始终按两个身份包和三个系统构建，�
     fs.writeFileSync(path.join(downloads,name),fixture)
     sums.push(createHash('sha256').update(fixture).digest('hex')+'  '+name)
   }
+  const pdf='shuangti-manual-v'+version+'.pdf'
+  const book='manual-test '+version
+  fs.writeFileSync(path.join(downloads,pdf),book)
+  sums.push(createHash('sha256').update(book).digest('hex')+'  '+pdf)
   fs.writeFileSync(path.join(downloads,'SHA256SUMS.txt'),sums.join('\r\n'))
   const build = (...extra) => spawnSync(process.execPath,[path.join(__dirname,'manual-release.cjs'),site,...extra],{encoding:'utf8'})
   const local = build()
@@ -68,6 +94,7 @@ test('离线与在线发行页始终按两个身份包和三个系统构建，�
   assert(page('index').includes('href="guide.html#start"'))
   assert(page('index').includes('href="download.html"'))
   assert(!manifest().cleanUrls)
+  assert.equal(manifest().pdf,'../downloads/'+pdf)
   for (const route of ['guide','download']) assert(!fs.existsSync(path.join(site,route)))
   assert(links.every(a=>a.href==='../downloads/'+a.filename))
   assert(links.every(a=>fs.existsSync(path.resolve(site,a.href))))
@@ -76,6 +103,7 @@ test('离线与在线发行页始终按两个身份包和三个系统构建，�
   const prefix = 'https://github.com/cecilwwww-cmd/shuangti/releases/download/v'+version+'/'
   assert(manifest().assets.every(a=>a.href===prefix+a.filename))
   assert.equal(manifest().sums,prefix+'SHA256SUMS.txt')
+  assert.equal(manifest().pdf,prefix+pdf)
   assert(page('guide').includes('data-start="intro"'))
   assert.equal(manifest().cleanUrls,true)
   for (const landing of ['home','index']) {
@@ -94,6 +122,11 @@ test('离线与在线发行页始终按两个身份包和三个系统构建，�
       assert(fs.existsSync(path.resolve(site,route,ref)),ref)
     }
   }
+  fs.appendFileSync(path.join(downloads,pdf),'changed')
+  const badPDF=build('--online')
+  assert.notEqual(badPDF.status,0)
+  assert.match(badPDF.stderr,/PDF 与校验清单不一致/)
+  fs.writeFileSync(path.join(downloads,pdf),book)
   fs.appendFileSync(path.resolve(site,links[0].href),'changed')
   const damaged = build()
   assert.notEqual(damaged.status,0)

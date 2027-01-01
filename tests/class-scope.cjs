@@ -34,7 +34,10 @@ globalThis.dialog=(title,html,{onSubmit}={})=>{
     ([,value,r,checked])=>({value,dataset:{r},checked:!!checked}));
   const groups=Array.from(html.matchAll(/data-set-group="([^"]+)"/g),([,setGroup])=>({dataset:{setGroup}}));
   const fields={toId:{value:html.match(/<option value="([^"]+)" selected/)?.[1]},studentId:{value:''}};
+  const events=new EventTarget();
   current={html,dataset:{},elements:fields,groups,boxes,
+    addEventListener:events.addEventListener.bind(events),
+    dispatchEvent:events.dispatchEvent.bind(events),
     querySelector(name){return fields[name.match(/^\[name=(\w+)\]$/)?.[1]];},
     querySelectorAll(name){
       if(name==='[data-set-group]')return groups;
@@ -150,4 +153,10 @@ test('跨班来信仍可查阅，详情提示切换后再回复，任务详情�
   assert.match(current.html,/全部班级/);assert.doesNotMatch(current.html,/data-reply/);
   openTask(ctx,{id:'task',fromId:'me',toId:'b'});
   assert.equal(current.dataset.taskId,'task');
+  assert.equal(current.dataset.watch,'task');
+  const fields={};current.querySelector=name=>fields[name]??={};
+  ctx.state.tasks=[{id:'task',done:true,feedback:'组长已核对'}];
+  current.dispatchEvent(new Event('st-live'));
+  assert.equal(fields['[data-live-feedback]'].textContent,'组长已核对');
+  assert.match(fields['[data-task-status]'].innerHTML,/已完成/);
 });

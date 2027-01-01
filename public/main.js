@@ -2,6 +2,7 @@ import {$,$$,E,APP,icon,brand,toast,modal,stored,closeDialogs,hostCommand,embedd
 import {chooseRole,login,confirmCourse} from './auth.js';
 import {shell,installShell,showMessageCount,nav,notifyTask,renderShared} from './shell.js';
 import {renderDesk} from './desk.js';
+import {renderAssignment} from './assignment.js';
 import {renderLead} from './lead.js';
 import {renderAdmin} from './admin/admin.js';
 import {renderLearning} from './learning/index.js';
@@ -104,6 +105,7 @@ function render(){
   try{
     if(isLearning.has(ctx.view))cleanup=renderLearning(ctx,page);
     else if(['messages','tasks','links'].includes(ctx.view))cleanup=renderShared(ctx,page);
+    else if(ctx.role==='leader'&&ctx.view==='assignment')cleanup=renderAssignment(ctx,page);
     else if(isAdminApp)cleanup=renderAdmin(ctx,page);
     else if(ctx.role==='lead')cleanup=renderLead(ctx,page);
     else {cleanup=renderDesk(ctx,page);restoreTodo();}
@@ -142,13 +144,16 @@ function notify(state){
   const count=fresh(state.messages,ctx.state.messages).length;
   const tasks=fresh(state.tasks,ctx.state.tasks).length;
   const replies=state.tasks.filter(t=>t.fromId===mine&&t.done&&ctx.state.tasks.some(o=>o.id===t.id&&!o.done)).length;
-  const desc=[count?`${count} 条新消息`:'',tasks?`${tasks} 项新任务`:'',replies?`${replies} 项任务有反馈`:''].filter(Boolean).join('，');
+  const previousIds=new Set(ctx.state.students.map(p=>p.id));
+  const assigned=state.students.filter(s=>s.active!==false&&!previousIds.has(s.id)).length;
+  const links=state.links.filter(l=>l.active!==false&&l.fromId!==mine&&!ctx.state.links.some(p=>p.id===l.id&&p.active!==false)).length;
+  const desc=[count?`${count} 条新消息`:'',tasks?`${tasks} 项新任务`:'',replies?`${replies} 项任务有反馈`:'',assigned&&['assistant','leader'].includes(ctx.role)?`${assigned} 位新学生`:'',links?`${links} 份新资料`:''].filter(Boolean).join('，');
   if(!desc)return;
   toast(desc);
   if(stored.get('notify.'+mine)==='yes'){
     if(!hostCommand('notify',{text:desc})&&window.Notification?.permission==='granted'){
       const notice=new Notification(APP,{body:desc,tag:'shuangti'});
-      notice.onclick=()=>{window.focus();go(count?'messages':'tasks');};
+      notice.onclick=()=>{window.focus();go(count?'messages':tasks||replies?'tasks':assigned?'students':'links');};
     }
   }
 }
@@ -252,7 +257,11 @@ function syncSoon(){
   inflight=loadState(ctx.state.term?.id,'live').then(changed=>{
     if(!active||stamp!==serial)return;
     if(changed||pending){
-      if(hasEdits()){pending=true;showMessageCount(ctx);}
+      if(hasEdits()){
+        // Update read-only details without rebuilding a form or losing typed work.
+        pending=true;showMessageCount(ctx);
+        if(changed)for(const panel of $$('dialog[open][data-watch]'))panel.dispatchEvent(new Event('st-live'));
+      }
       else render();
     }
   }).catch(()=>{if(active&&stamp===serial&&++badAttempts>1)flagLive(false);}).finally(()=>{if(stamp===serial)inflight=null;});
@@ -295,9 +304,28 @@ async function start(){
     if(isAdminApp&&query.has('activate')){ctx.firstCode=query.get('activate');history.replaceState(null,'',location.pathname+location.search);}
     ctx.config=await api('/api/config');
     const previous=JSON.parse(sessionStorage.getItem(frameToken)||'null');
-    if(previous&&!ctx.firstCode&&['lead','assistant','admin'].includes(previous.role)&&(previous.role==='admin')===isAdminApp){
+    if(previous&&!ctx.firstCode&&(ctx.config.roles||['lead','assistant','admin']).includes(previous.role)&&(previous.role==='admin')===isAdminApp){
       ctx.role=previous.role;
       try {await afterLogin({id:previous.who},previous.term,true);return;}catch{sessionStorage.removeItem(frameToken);stop();}
+    }
+    const url=new URL(location.href);
+    const role=url.searchParams.get('practice');
+    if(role){
+      url.searchParams.delete('practice');
+      history.replaceState(null,'',url.pathname+url.search+url.hash);
+      if(ctx.config.demo===true&&!isAdminApp&&url.searchParams.get('teacherTab')==='1'&&
+        !url.searchParams.has('institution')&&['assistant','lead','leader'].includes(role)){
+        const user=ctx.config.accounts.find(u=>u.role===role);
+        if(user){
+          try{
+            ctx.role=role;
+            const {me}=await api('/api/login',{username:user.username,password:user.password,role});
+            await afterLogin(me,undefined,true);
+            if(role==='leader')await go('assignment');
+            return;
+          }catch{stop();toast('请点体验身份进入示例班。');}
+        }
+      }
     }
     chooseRole(ctx);
   }catch{

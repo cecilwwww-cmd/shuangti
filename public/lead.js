@@ -83,7 +83,7 @@ function overview(ctx,page,list,students){
   const filteredTasks=selectedId?tasks.filter(t=>t.toId===selectedId):tasks;
   page.innerHTML=`<div class="page-heading"><div><h1>联席看板</h1><p class="lead-byline">${students.length} 位学生，${leaders.filter(Boolean).length} 位联席　·　学生档案只读</p></div>
     ${ctx.canSend&&assign.length?`<div class="inline">${btn('send','发消息','data-message-to=""')}${btn('plus','发任务','data-task-to=""','primary')}</div>`:''}</div>
-    ${ctx.classId&&ctx.canSend?`<p class="hint">${assign.length?'发消息和任务仅限「'+E(className(s,ctx.classId))+'」的联席。':'本班还没有可联系的联席，请联系管理员核对分工。'}</p>`:''}
+    ${ctx.classId&&ctx.canSend?`<p class="hint">${assign.length?'可联系组长与「'+E(className(s,ctx.classId))+'」的联席。':'本班还没有可联系的联席，请联系管理员核对分工。'}</p>`:''}
     ${summaryStrip(summary(list),students.length)}
     <div class="columns lead-columns">
       <div class="column">

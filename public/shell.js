@@ -4,14 +4,21 @@ import {sendTask,sendMessage,renderTasks,renderMessages,editLink,renderLinks} fr
 
 const allnav={
  assistant:[['home','工作台','layout-dashboard'],['students','学生档案','users','学生工作'],['boards','小黑板收集池','inbox'],['qa','答疑与分析','messages-square'],['assessment','期末测评','clipboard-check'],['records','全部记录','files','资料与协作'],['tasks','收到的任务','list-checks'],['messages','消息','mail']],
- lead:[['home','联席看板','layout-dashboard'],['classes','我的班级','school','教学管理'],['students','学生档案','users'],['insights','学情总览','chart-no-axes-combined'],['tasks','我发的任务','list-checks','联席协作'],['messages','消息','mail'],['records','全部记录','files']],
+ lead:[['home','联席看板','layout-dashboard'],['classes','我的班级','school','教学管理'],['students','学生档案','users'],['insights','学情总览','chart-no-axes-combined'],['tasks','任务与反馈','list-checks','联席协作'],['messages','消息','mail'],['records','全部记录','files']],
  admin:[['home','主控台','layout-dashboard'],['terms','课程与学期','calendar-range','教学管理'],['staff','老师账号','contact-round'],['classes','班级与主讲','school'],['roster','学生分配','users'],['students','学生档案','book-open'],['tasks','任务管理','list-checks','机构协作'],['messages','消息推送','mail'],['links','资料分发','link-2'],['audit','备份与操作记录','archive','数据管理']]
 };
+allnav.leader=[
+  ...allnav.assistant.slice(0,2), ['assignment','联席分配','users-round'],
+  ...allnav.assistant.slice(2).map(item=>item[0]==='tasks'?['tasks','任务','list-checks']:item),
+  ['links','资料分发','link-2']
+];
+const companion=ctx=>ctx.role==='assistant'||ctx.role==='leader';
+const teacherTab=()=>typeof location!=='undefined'&&new URLSearchParams(location.search).has('teacherTab');
 export const nav=ctx=>allnav[ctx.role];
 export const notifyTask=(ctx,s,r)=>sendTask(ctx,s,r);
 const counts=ctx=>({
  messages:ctx.state.messages.filter(m=>m.toId===ctx.state.me.id&&!m.read).length,
- tasks:ctx.state.tasks.filter(t=>!t.done&&(ctx.role!=='assistant'||t.toId===ctx.state.me.id)).length
+ tasks:ctx.state.tasks.filter(t=>!t.done&&(!companion(ctx)||t.toId===ctx.state.me.id)).length
 });
 const linkKind=l=>l.kind==='feishu'?'link-2':'globe';
 const labels={home:'工作台',records:'全部记录',links:'资料链接',student:'个人档案'};
@@ -25,26 +32,26 @@ function linkSet(ctx,kind,title){
 }
 function rail(ctx){
   const curr=ctx.view==='student'?'students':ctx.view;
-  const list=nav(ctx).map(([k,label,img,group])=>`${k==='records'&&ctx.role==='assistant'?linkSet(ctx,'feishu','飞书链接')+linkSet(ctx,'web','网址链接'):''}
+  const list=nav(ctx).map(([k,label,img,group])=>`${k==='records'&&companion(ctx)?linkSet(ctx,'feishu','飞书链接')+linkSet(ctx,'web','网址链接'):''}
     ${group?`<div class="rail-title">${group}</div>`:''}
     <button data-nav="${k}" ${curr===k?'aria-current="page"':''}>${icon(img,18)}<span>${label}</span>${['tasks','messages'].includes(k)?`<span class="counter" data-count="${k}" hidden></span>`:''}</button>`).join('');
-  return `<aside id="rail"><div class="between rail-brand">${brand(ctx.role==='admin'?'机构管理':ctx.role==='assistant'?'联席教师版':'主讲教师版')}${ibtn('x','关闭侧栏','data-trigger="hide-rail"')}</div>
+  return `<aside id="rail"><div class="between rail-brand">${brand(ctx.config.meeting?ROLE[ctx.role]+' · 同网演示':ctx.role==='admin'?'机构管理':ctx.role==='leader'?'组长版':ctx.role==='assistant'?'联席教师版':'主讲教师版')}${ibtn('x','关闭侧栏','data-trigger="hide-rail"')}</div>
     <nav class="rail-nav" aria-label="工作台导航">${list}${ctx.role==='lead'?linkSet(ctx,'feishu','飞书链接')+linkSet(ctx,'web','网址链接'):''}</nav>
     <div class="rail-foot"><button class="term-short" data-trigger="term" title="${E(termFull(ctx.state.term))}">${icon('calendar-days',15)}<span>${E(termName(ctx.state.term))}</span></button>
       ${ibtn('settings','设置','data-trigger="settings"',21)}</div></aside>`;
 }
 function toolbar(ctx){
   const name=nav(ctx).find(i=>i[0]===ctx.view)?.[1]||labels[ctx.view];
-  const label=ctx.role==='assistant'&&ctx.view==='home'?icon('calendar-days',17)+today():E(name);
+  const label=companion(ctx)&&ctx.view==='home'?icon('calendar-days',17)+today():E(name);
   const classes=ctx.state.classes.filter(a=>a.active!==false);
   return `<header class="toolbar">
    ${ibtn('panel-left','展开或收起导航','data-trigger="rail"')}<div class="crumb">${label}</div><span class="spacer"></span>
-   ${ctx.role==='assistant'?btn('sparkles','智能助手','data-trigger="copilot" aria-label="智能助手"','soft copilot'):''}
+   ${companion(ctx)&&!teacherTab()?btn('sparkles','智能助手','data-trigger="copilot" aria-label="智能助手"','soft copilot'):''}
    <button class="quick-search" data-trigger="search">${icon('search',16)}查找学生</button>
-   ${ctx.role!=='admin'?`<select aria-label="筛选班级" id="class-filter">${option('','全部班级',ctx.classId)}${classes.map(c=>option(c.id,c.name,ctx.classId)).join('')}</select>`:btn('calendar-days',termName(ctx.state.term),'data-trigger="term"','soft')}
+   ${ctx.role!=='admin'&&ctx.view!=='assignment'?`<select aria-label="筛选班级" id="class-filter">${option('','全部班级',ctx.classId)}${classes.map(c=>option(c.id,c.name,ctx.classId)).join('')}</select>`:btn('calendar-days',termName(ctx.state.term),'data-trigger="term"','soft')}
    ${ibtn('refresh-cw','刷新','data-trigger="refresh"')}
    <button aria-label="消息" class="btn icon inbox-button" data-nav="messages">${icon('bell',19)}<span class="dot" data-count="messages" hidden></span></button>
-   ${ctx.role!=='assistant'?`<button class="userchip" data-trigger="settings">${icon('user-round',17)}<span>${E(ctx.state.me.name)}</span></button>`:''}
+   ${!companion(ctx)?`<button class="userchip" data-trigger="settings">${icon('user-round',17)}<span>${E(ctx.state.me.name)}</span></button>`:''}
   </header>`;
 }
 export function shell(ctx){
@@ -60,7 +67,8 @@ export function showMessageCount(ctx){
  for(const n of $$('[data-count]')){
    const c=nums[n.dataset.count]||0;n.hidden=!c;n.textContent=n.classList.contains('dot')?'':String(c);
  }
- document.title=`${nums.messages?'('+nums.messages+') ':''}${APP}`;
+ const label=teacherTab()&&ctx.config?.demo===true&&ROLE[ctx.role]?ROLE[ctx.role]+' · ':'';
+ document.title=`${nums.messages?'('+nums.messages+') ':''}${label}${APP}`;
 }
 function findStudent(ctx){
   const d=modal('查找学生',`<input type="search" placeholder="姓名、学号或别名" aria-label="查找学生" class="big-search" autofocus><div class="stack" data-found></div>`);
@@ -94,9 +102,9 @@ function settings(ctx){
    ${item('term','calendar-days','课程与历史档案',termFull(term)+(term?.archived?' · 已封存':''))}
    ${item('password','key-round','修改密码')}
    ${item('notify','bell-ring','桌面消息提醒',stored.get(key)==='yes'?'已开启，工作台运行时提醒':'仅工作台内提醒')}
-   ${item('connect','network','连接机构',ctx.config.demo?'当前为本机体验':location.host)}
-   ${embedded&&new URLSearchParams(location.search).has('institution')?item('local','monitor','返回本机工作台'):''}
-   ${ctx.role==='assistant'?item('copilot','sparkles','智能助手','打开所在仓库的 Copilot'):''}
+   ${teacherTab()?'':item('connect','network','连接机构',ctx.config.demo?'当前为本机体验':ctx.config.meeting?'同网演示':ctx.config.cloudCode?'已连接机构':location.host)}
+   ${embedded&&!teacherTab()&&new URLSearchParams(location.search).has('institution')?item('local','monitor',ctx.config.meeting?'退出同网演示':'返回本机工作台'):''}
+   ${companion(ctx)&&!teacherTab()?item('copilot','sparkles','智能助手','打开所在仓库的 Copilot'):''}
    ${item('help','book-open','使用说明')}
    ${item('release','package-open','软件更新','当前版本 v'+(embedded&&new URLSearchParams(location.search).get('client')||VERSION))}
    ${item('logout','log-out','退出登录')}

@@ -13,6 +13,16 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL CHECK(role IN ('admin','lead','assistant')), passwordHash TEXT,
   active INTEGER NOT NULL DEFAULT 1, createdAt TEXT NOT NULL
 ) STRICT;
+-- Preserve the deployed users table, all existing IDs and foreign keys. Only a
+-- newly provisioned assistant with a leaders row gets the distinct leader role.
+CREATE TABLE IF NOT EXISTS leaders (
+  userId TEXT PRIMARY KEY REFERENCES users
+) STRICT;
+CREATE TEMP VIEW account_users AS
+  SELECT u.id,u.username,u.name,
+    CASE WHEN u.role='assistant' AND l.userId IS NOT NULL THEN 'leader' ELSE u.role END AS role,
+    u.passwordHash,u.active,u.createdAt
+  FROM users u LEFT JOIN leaders l ON l.userId=u.id;
 CREATE TABLE IF NOT EXISTS sessions (
   digest TEXT PRIMARY KEY, userId TEXT NOT NULL REFERENCES users, expires INTEGER NOT NULL
 ) STRICT;
@@ -66,6 +76,7 @@ CREATE TABLE IF NOT EXISTS tasks (
   createdAt TEXT NOT NULL, completedAt TEXT, FOREIGN KEY(studentId,termId) REFERENCES students(id,termId)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS task_scope ON tasks(termId,toId,fromId);
+CREATE INDEX IF NOT EXISTS task_pending_student ON tasks(studentId) WHERE done=0 AND studentId IS NOT NULL;
 CREATE TABLE IF NOT EXISTS messages (
   id TEXT PRIMARY KEY, termId TEXT NOT NULL REFERENCES terms, title TEXT NOT NULL, body TEXT NOT NULL,
   fromId TEXT NOT NULL REFERENCES users, toId TEXT NOT NULL REFERENCES users, read INTEGER NOT NULL DEFAULT 0,

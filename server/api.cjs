@@ -1,6 +1,6 @@
 'use strict';
 
-const { ensure, exists, permit, unchanged, hash, ApiError } = require('./fields.cjs');
+const { roles, ensure, exists, permit, unchanged, hash, ApiError } = require('./fields.cjs');
 const { auth } = require('./auth.cjs');
 const { listBackups, snapshot } = require('./db.cjs');
 const { currentTerm, findStudent, edits, state, readFile } = require('./scope.cjs');
@@ -137,8 +137,10 @@ function writeResource(ctx, user, request, data) {
 function api({db,secure,accounts,ai}) {
   const credentials = auth(db,secure);
   const events = subscriptions(db,credentials.lookup);
+  if (db.demo) accounts = accounts.map(a => a.role === 'leader'
+    ? { ...a, username:db.meta('demoLeaderUsername') } : a);
   const ctx = { db,demoNames:accounts.map(a => a.username) };
-  const config = { app:'shuangti', demo:db.demo, accounts, aiEnabled:!!ai };
+  const config = { app:'shuangti', demo:db.demo, accounts, roles, aiEnabled:!!ai };
 
   async function handle(req,res,url) {
     const { pathname:path,searchParams:query } = url;

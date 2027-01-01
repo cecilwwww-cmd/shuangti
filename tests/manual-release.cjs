@@ -8,7 +8,7 @@ const { parseArgs } = require('node:util')
 const pkg = require('../package.json')
 const platforms = ['windows-x64','macos-arm64','macos-x64']
 const roles = ['teacher','control']
-const names = ['home','terms','boards','profile','chapters','qa','assessment','tasks','lead','admin']
+const names = ['home','terms','boards','profile','chapters','qa','assessment','tasks','assignment','lead','admin']
 const {positionals,values} = parseArgs({
   allowPositionals:true,
   options:{online:{type:'boolean'}, downloads:{type:'string'}, 'images-only':{type:'boolean'}, 'require-images':{type:'boolean'}}

@@ -13,7 +13,7 @@ function reindex(ui) {
   ui.classes=indexOf(state.classes);
   ui.users=indexOf(state.users);
   ui.allStudents=state.students.filter(s=>(ui.me.role==='admin' || s.active!==false) && ui.classes.has(s.classId) &&
-    (ui.me.role!=='assistant' || s.assistantId===ui.me.id));
+    (!['assistant','leader'].includes(ui.me.role) || s.assistantId===ui.me.id));
   ui.students=ui.allStudents.filter(s=>!ui.classId || s.classId===ui.classId);
   ui.roster=indexOf(ui.students);
   ui.records=state.records.filter(r=>ui.roster.has(r.studentId)).sort(newestFirst);
@@ -54,7 +54,7 @@ export function renderLearning(ctx,mount) {
   const ui={
     ...ctx,root,page,me:state.me,termId:state.term?.id,signal:controller.signal,
     reindex:()=>reindex(ui),
-    writable:!ctx.readonly && state.me.role==='assistant' && !!state.term && !state.term.archived,
+    writable:!ctx.readonly && ['assistant','leader'].includes(state.me.role) && !!state.term && !state.term.archived,
     allowTasks:state.me.role==='lead' && !!state.term && !state.term.archived && !!ctx.notifyTask
   };
   ui.reindex();

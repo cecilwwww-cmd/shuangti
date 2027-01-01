@@ -51,12 +51,15 @@ function mockFetch(t,steps){
 }
 const ok=json=>({status:200,json});
 
-test('联席和主讲默认接收更新，旧版默认值可以迁移，教师手动关闭后继续保留',()=>{
+test('教师端和新主控台默认接收更新，保留旧主控台设置及显式关闭的选择',()=>{
   assert.equal(preferences().automaticUpdates,true);
   assert.equal(preferences({check:false}).automaticUpdates,true);
   assert.equal(preferences({check:true}).automaticUpdates,true);
-  assert.equal(preferences({},false).automaticUpdates,false);
+  assert.equal(preferences({},false).automaticUpdates,true);
+  assert.equal(preferences({check:false},false).automaticUpdates,false);
   assert.equal(preferences({check:true},false).automaticUpdates,true);
+  assert.equal(preferences({check:true,automaticUpdates:false},false).automaticUpdates,false);
+  assert.equal(preferences({check:false,automaticUpdates:true},false).automaticUpdates,true);
   const off=preferences({check:true,automaticUpdates:false});
   assert.equal(preferences(off).automaticUpdates,false);
   assert.equal(due(off,Date.now()),false);
@@ -141,6 +144,63 @@ test('官网仍是旧版本时补查 GitHub，补查限流不影响已成功的�
     for(const other of [ok([release(old)]),{status:429},new Error('offline')]){
       assert.equal(await latest(mockFetch(t,[[site,ok(feed(version))],[github,other]]),old),null);
     }
+  }
+});
+
+test('beta.2 可直升正式版，正式版跳过测试版和候选版，仍能找到下一次正式发布',async t=>{
+  const beta='2.1.0-beta.2',stable='2.1.0',later='2.1.1';
+  const offer=await latest(mockFetch(t,[[site,ok(feed(stable))]]),beta);
+  assert.deepEqual(offer.patch,{...patch,version:stable});
+  const previews=[release('2.3.0-beta.1'),{...release('2.2.0-rc.2'),prerelease:false},
+    {...release('2.2.0'),prerelease:true}];
+  for(const releases of [previews,[...previews,release(stable)]]){
+    const get=mockFetch(t,[[site,ok(feed('2.3.0-beta.1'))],[github,ok(releases)]]);
+    assert.equal(await latest(get,stable),null);
+  }
+  const get=mockFetch(t,[[site,ok(feed('2.2.0-rc.2'))],[github,ok([...previews,release(later)])]]);
+  assert.deepEqual((await latest(get,stable)).patch,{...patch,version:later});
+  assert.equal((await latest(mockFetch(t,[[site,ok(feed(later))]]),stable)).version,later);
+});
+
+test('主控台只选自己的清单和 GitHub 附件，缺包时不回退到教师端',async t=>{
+  const current='2.1.0',version='2.1.1';
+  const blob=Buffer.from('control program fixture');
+  const control={sha256:hash(blob),bytes:blob.length};
+  const expected={...control,version,edition:'control'};
+  const filename='shuangti-control-update-v'+version+'.stupdate';
+  const data={...feed(version),control};
+  const both=release(version);
+  both.assets.push({name:filename,size:blob.length,digest:'sha256:'+control.sha256,state:'uploaded'});
+  assert.deepEqual(fromSite(data).patch,{...patch,version});
+  assert.deepEqual(fromGithub([both]).patch,{...patch,version});
+  assert.deepEqual(fromSite(data,'control').patch,expected);
+  assert.deepEqual(fromGithub([both],true,'control').patch,expected);
+  for(const item of [null,{...control,bytes:0},{...control,sha256:'wrong'}]){
+    assert.equal(fromSite({...data,control:item},'control').patch,null);
+  }
+  assert.equal(fromGithub([release(version)],true,'control').patch,null);
+  assert.equal(fromSite({...data,teacher:null}).patch,null);
+  assert.equal(fromGithub([{...both,assets:both.assets.slice(1)}]).patch,null);
+  const siteOnly=mockFetch(t,[[site,ok(data)]]);
+  const offer=await latest(siteOnly,current,'control');
+  assert.deepEqual(offer.patch,expected);
+  for(const page of [ok(feed(version)),{status:503}]){
+    const get=mockFetch(t,[[site,page],[github,ok([both])]]);
+    assert.deepEqual((await latest(get,current,'control')).patch,expected);
+  }
+  const missing=mockFetch(t,[[site,ok(feed(version))],[github,ok([release(version)])]]);
+  assert.equal((await latest(missing,current,'control')).patch,null);
+  const remote=mockFetch(t,[[assetBase+'v'+version+'/'+filename,{status:200,arrayBuffer:blob}]]);
+  assert.deepEqual(await download(remote,offer.patch,'control'),blob);
+  const never=mockFetch(t,[]);
+  await assert.rejects(download(never,patch,'control'),{code:'ST_EDITION'});
+  await assert.rejects(download(never,offer.patch),{code:'ST_EDITION'});
+  await assert.rejects(download(never,offer.patch,'teacher'),{code:'ST_EDITION'});
+  for(const invalid of ['../control','admin','',null]){
+    assert.throws(()=>fromSite(data,invalid),{code:'ST_EDITION'});
+    assert.throws(()=>fromGithub([both],false,invalid),{code:'ST_EDITION'});
+    await assert.rejects(latest(never,current,invalid),{code:'ST_EDITION'});
+    await assert.rejects(download(never,{...expected,edition:invalid},invalid),{code:'ST_EDITION'});
   }
 });
 
@@ -276,6 +336,19 @@ function hostFixture(){
   host.saveData=data=>saved.push(data);
   return {host,requests,notices,saved,opened,queue,advance:ms=>{now+=ms;}};
 }
+
+test('主控台宿主请求正式版的独立在线更新',async()=>{
+  const {host,queue,notices,requests}=hostFixture();
+  host.control=true;
+  host.manifest.version='2.1.0';
+  host.prefs=preferences({},false);
+  const control={sha256:hash('control'),bytes:7};
+  queue.push(ok({...feed('2.1.1'),control}));
+  await host.check(false,true);
+  assert.deepEqual(requests,[site]);
+  assert.deepEqual(notices,['2.1.1']);
+  assert.deepEqual(host.offer.patch,{version:'2.1.1',edition:'control',...control});
+});
 
 test('工作台同时启动、回到前台和手动检查只发起一次查询，自动提醒仅在版本变化时提前出现',async()=>{
   const {host,requests,notices,saved,opened,queue,advance}=hostFixture();

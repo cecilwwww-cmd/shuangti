@@ -7,6 +7,7 @@ import gzip
 import base64
 import hashlib
 import json
+import re
 import subprocess
 import tarfile
 import urllib.request
@@ -31,7 +32,12 @@ EDITIONS = {'teacher':'双提教师端', 'control':'双提主控台'}
 PLUGIN = '.obsidian/plugins/shuangti-sync/'
 SUFFIXES = {'server':{'.cjs'}, 'public':{'.css','.js','.svg','.woff2','.txt','.html'},
             'manual':{'.html','.js','.css','.svg','.png'}}
-SHOTS = {'home','terms','boards','profile','chapters','qa','assessment','tasks','lead','admin'}
+SHOTS = {'home','terms','boards','profile','chapters','qa','assessment','tasks','assignment','lead','admin'}
+PLUGIN_FILES = ('manifest.json','main.js','styles.css','start.cjs','updates.cjs','upgrade.cjs')
+ROOT_FILES = {*PLUGIN_FILES,'LICENSE','THIRD_PARTY.md','program.json'}
+REQUIRED = ROOT_FILES | {'server/index.cjs','server/db.cjs','server/backup.cjs',
+                         'public/index.html','public/main.js','manual/index.html'}
+MIB = 1024 * 1024
 
 def digest(file):
     with file.open('rb') as f:
@@ -86,22 +92,24 @@ def metadata(value):
 def note(edition):
     teacher=edition=='teacher'
     first=('确认仓库来源后，启用 **双提工作台** 和 **Copilot** 两个插件。\\n\\n'
-           '1. **先试用**　选联席老师或主讲老师，点示例姓名，确认课程。里面的师生都是虚构的。\\n'
-           '2. **进入机构**　点「连接机构」，填管理员给的 HTTPS 地址。选择身份，再用账号和一次性邀请码设置密码。\\n'
+           '1. **选择身份**　联席老师、主讲老师和组长共用教师端。想先试用，点「三人演练」即可同时打开组长、主讲和联席的虚拟班级。\\n'
+           '2. **进入机构**　点「连接机构」，粘贴管理员发来的完整邀请。核对机构和身份，设置密码后点「激活并登录」。若提示登记新设备，请等管理员批准。已有账号可直接登录。\\n'
            '3. **开始上课**　联席拖入 ClassIn 文件夹或 ZIP，也可以粘贴企业微信截图。主讲只读学生档案，可以派任务和接收反馈。\\n\\n'
            '若不使用智能助手，可以停用 Copilot。AI 服务和代理程序需要自行配置，工作台不附带个人密钥。'
            if teacher else
            '确认仓库来源后，启用 **双提主控台** 插件。\\n\\n'
            '1. **本机试用**　首次打开会自动填入开通码，请设置管理员密码。本机正式库默认为空。\\n'
            '2. **配置课程**　先开学期，再邀请老师、建班、分配学生。转交沿用原学生档案。\\n'
-           '3. **机构协作**　连接已部署的统一 HTTPS 服务，所有老师使用同一地址。'
+           '3. **机构协作**　点「连接机构」，使用机构连接码或已部署服务的 HTTPS 地址。按提示登记设备，批准教师的新设备。'
            '本机联调可在命令面板选择「复制本机联调地址」，让同一台电脑上的教师端连接。\\n\\n'
            '本机服务随 Obsidian 启停。机构长期使用请部署独立服务，备份时保留整个私有资料目录。')
     cmd='打开双提工作台' if teacher else '打开双提主控台'
     text=(f'# {EDITIONS[edition]}\\n\\n{first}\\n\\n'
           f'若没有自动打开，请按 Ctrl / ⌘ + P，搜索「{cmd}」。\\n\\n'
           '在工作台左下角设置里可以查看使用说明、切换米色、海蓝或夜间外观、回看历史学期。\\n\\n'
-          +('收到新版提醒后，保存工作并点 **更新**，工作台会自动重新载入。首次从 beta.1 升级时，请先关闭旧库，在新版选择身份页点「软件更新 → 升级旧仓库」，选中原文件夹。\\n\\n' if teacher else '')+
+          +('使用 v2.1.0-beta.2 教师端时，保存工作并点 **更新**。重新载入后，在原仓库登录即可。\\n\\n' if teacher else
+            '旧主控台请先按下方步骤升级一次。从 v2.1.0 起，收到后续版本提醒时，先备份并保存工作，再点 **更新**。机构服务需另行升级。\\n\\n')+
+          f'**升级旧仓库**　先备份、保存工作并关闭旧仓库。在同一设备的新版{EDITIONS[edition]}中，打开「软件更新 → 升级旧仓库」，或按 Ctrl / ⌘ + P 搜索「升级旧仓库」。选择原文件夹，完成后回到原仓库使用。支持 v2.1.0-beta.1 起的同类仓库。\\n\\n'
           '**请从下载页转发全新安装包。** 使用后的仓库可能含私人资料，请勿分发。\\n\\n'
           f'[使用手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载与更新](https://cecilwwww-cmd.github.io/shuangti/download/) · v{VERSION}\\n')
     return text.replace('\\n','\n').encode()
@@ -117,16 +125,21 @@ def workspace():
           'active':'start','lastOpenFiles':[]}
 
 def common_files():
-    result={f:(ROOT/'plugin'/f).read_bytes() for f in ['manifest.json','main.js','styles.css','start.cjs','updates.cjs','upgrade.cjs']}
-    result.update({f:(ROOT/f).read_bytes() for f in ['LICENSE','THIRD_PARTY.md']})
-    if json.loads(result['manifest.json'])['version']!=VERSION:
-        raise ValueError('package and plugin versions differ')
     # A local experiment or stray file with an allowed suffix must not travel
     # with a distribution built from a checkout.
     tracked=None
     if (ROOT/'.git').exists():
         paths=subprocess.check_output(['git','ls-files','-z'],cwd=ROOT)
         tracked=set(paths.decode('utf8').split(chr(0)))
+    def read(file):
+        name=file.relative_to(ROOT).as_posix()
+        if tracked is not None and name not in tracked:
+            raise ValueError('Untracked distribution file '+name)
+        if file.resolve()!=file or not file.is_file() or not 0<file.stat().st_size<=8*MIB:
+            raise ValueError('Invalid distribution file '+name)
+        return file.read_bytes()
+    result={f:read(ROOT/'plugin'/f) for f in PLUGIN_FILES}
+    result.update({f:read(ROOT/f) for f in ['LICENSE','THIRD_PARTY.md']})
     for folder,exts in SUFFIXES.items():
         for p in sorted((ROOT/folder).rglob('*')):
             rel=p.relative_to(ROOT)
@@ -136,33 +149,87 @@ def common_files():
                 continue
             if any(x.startswith('.') or '.local.' in x for x in rel.parts) or 'node_modules' in rel.parts:
                 raise ValueError('Unexpected file '+str(rel))
-            if tracked is not None and rel.as_posix() not in tracked:
-                raise ValueError('Untracked distribution file in '+folder)
             if p.suffix=='.png' and (p.stem.removesuffix('-night') not in SHOTS or p.parent!=ROOT/'manual/images'):
                 raise ValueError('Not an approved demo screenshot '+str(rel))
-            result[rel.as_posix()]=p.read_bytes()
+            result[rel.as_posix()]=read(p)
     if not all('manual/images/'+x+suffix+'.png' in result for x in SHOTS for suffix in ('','-night')):
         raise ValueError('Manual screenshots are missing')
     result['program.json']=program_index(result)
+    validate_program(result)
     return result
+
+def validate_program(files,edition='teacher'):
+    """Match the published beta.2 allowlist before creating any ZIP or update."""
+    if len(files)>1024 or not REQUIRED.issubset(files):
+        raise ValueError('Missing program files or too many entries')
+    seen={}
+    for name,blob in files.items():
+        parts=name.split('/')
+        if (len(name)>200 or len(parts)>8 or not 0<len(blob)<=8*MIB or
+                (name not in ROOT_FILES and Path(name).suffix not in SUFFIXES.get(parts[0],()))):
+            raise ValueError('Incompatible update file '+name)
+        for i,part in enumerate(parts):
+            if (not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_.-]{0,94}',part) or part.endswith('.') or
+                    re.match(r'(?:con|prn|nul|aux|com\d|lpt\d|node_modules|data|runtime)(?:\.|$)',part,re.I)):
+                raise ValueError('Incompatible update path '+name)
+            key='/'.join(parts[:i+1])
+            entry=key+('/' if i<len(parts)-1 else '')
+            if seen.setdefault(key.lower(),entry)!=entry:
+                raise ValueError('Conflicting update path '+name)
+    manifest=json.loads(files['manifest.json'])
+    expected_name='双提工作台' if edition=='teacher' else EDITIONS[edition]
+    if (manifest.get('id')!='shuangti-sync' or manifest.get('name')!=expected_name or
+            manifest.get('version')!=VERSION or files['program.json']!=program_index(files)):
+        raise ValueError(f'{edition} manifest or program index mismatch')
+    if not re.search(r"^export\s+const\s+VERSION\s*=\s*['\"]"+re.escape(VERSION)+r"['\"]",
+                     files['public/base.js'].decode(),re.M):
+        raise ValueError('Client and package versions differ')
+    for name,assignment in [('manual/release.js','window.ST_MANUAL'),('manual/history.js','window.ST_CHANGELOG')]:
+        _,_,body=files[name].decode().partition(assignment)
+        value=json.loads(body.strip().removeprefix('=').strip().removesuffix(';'))
+        if (value[0] if isinstance(value,list) else value).get('version')!=VERSION:
+            raise ValueError('Manual and package versions differ')
+    if b'cloud.cjs' in files['main.js'] and 'server/cloud.cjs' not in files:
+        raise ValueError('Missing server/cloud.cjs')
 
 def program_index(files):
     return metadata({'version':VERSION, 'files':{
         k:hashlib.sha256(v).hexdigest() for k,v in sorted(files.items()) if k!='program.json'
     }})
 
-def patch_filename():
-    return f'shuangti-teacher-update-v{VERSION}.stupdate'
+def edition_files(base,edition):
+    """The ZIP and its update must use the very same manifest and file inventory."""
+    if edition not in EDITIONS:
+        raise ValueError('Unknown edition')
+    if edition=='teacher':
+        return base
+    manifest=json.loads(base['manifest.json'])
+    manifest['name']=EDITIONS[edition]
+    files={**base,'manifest.json':metadata(manifest)}
+    files['program.json']=program_index(files)
+    validate_program(files,edition)
+    return files
 
-def teacher_patch(base):
-    # The envelope contains the same allowlisted first-party program as the teacher ZIP.
+def patch_filename(edition='teacher'):
+    if edition not in EDITIONS:
+        raise ValueError('Unknown edition')
+    return f'shuangti-{edition}-update-v{VERSION}.stupdate'
+
+def patch_content(base,edition='teacher'):
+    # beta.2 understands the original teacher envelope without an edition field.
     # No vault, engine, user configuration, Copilot, attachments or database is accepted.
-    payload={'format':1, 'version':VERSION, 'runtime':NODE,
-             'files':{k:base64.b64encode(v).decode('ascii') for k,v in sorted(base.items())}}
-    raw=json.dumps(payload,ensure_ascii=True,separators=(',',':')).encode('utf-8')
+    files=edition_files(base,edition)
+    payload={'format':1, 'version':VERSION, 'runtime':NODE}
+    if edition=='control':
+        payload['edition']=edition
+    payload['files']={k:base64.b64encode(v).decode('ascii') for k,v in sorted(files.items())}
+    return json.dumps(payload,ensure_ascii=True,separators=(',',':')).encode('utf-8')
+
+def build_patch(base,edition):
+    raw=patch_content(base,edition)
     data=gzip.compress(raw,compresslevel=9,mtime=0)
-    if len(raw)>48*1024*1024 or len(data)>24*1024*1024:
-        raise ValueError('Teacher update exceeds client limits')
+    if len(raw)>48*MIB or len(data)>24*MIB:
+        raise ValueError(f'{edition} update exceeds client limits')
     return data
 
 def write_zip(file,edition,platform,base,engine,addon):
@@ -173,19 +240,14 @@ def write_zip(file,edition,platform,base,engine,addon):
       '.obsidian/workspace.json':metadata(workspace()),
       PLUGIN+'flavor.json':metadata({'edition':edition,'platform':platform}),
     }
-    tree.update({PLUGIN+k:v for k,v in base.items()})
+    tree.update({PLUGIN+k:v for k,v in edition_files(base,edition).items()})
     tree.update({PLUGIN+'runtime/'+k:v for k,v in engine.items()})
     if edition=='teacher':
         tree.update({'.obsidian/plugins/copilot/'+k:v for k,v in addon.items()})
-    else:
-        manifest=json.loads(tree[PLUGIN+'manifest.json'])
-        manifest['name']='双提主控台'
-        tree[PLUGIN+'manifest.json']=metadata(manifest)
-        tree[PLUGIN+'program.json']=program_index({**base,'manifest.json':tree[PLUGIN+'manifest.json']})
     prefix=EDITIONS[edition]+'/'
     with zipfile.ZipFile(file,'w') as out:
         for name,blob in sorted(tree.items()):
-            entry=zipfile.ZipInfo(prefix+name,(2026,12,31,0,0,0))
+            entry=zipfile.ZipInfo(prefix+name,(2027,1,2,0,0,0))
             entry.create_system=3
             entry.external_attr=(0o100755 if name.endswith(('/node','/node.exe')) else 0o100644)<<16
             stored=name.endswith(('.zip','.woff2','.png'))
@@ -210,6 +272,7 @@ def main():
     dest=args.out
     dest.mkdir(parents=True,exist_ok=True)
     base=common_files()
+    updates={edition:build_patch(base,edition) for edition in EDITIONS}
     addon=copilot(cache,args.offline)
     checks=[]
     for platform in [args.platform] if args.platform else PLATFORMS:
@@ -218,10 +281,11 @@ def main():
             file=dest/f'shuangti-{edition}-{platform}-v{VERSION}.zip'
             write_zip(file,edition,platform,base,engine,addon)
             checks.append(digest(file)+'  '+file.name+'\n')
-    patch=dest/patch_filename()
-    patch.write_bytes(teacher_patch(base))
-    print('OK ',patch.name,flush=True)
-    checks.append(digest(patch)+'  '+patch.name+'\n')
+    for edition,update in updates.items():
+        patch=dest/patch_filename(edition)
+        patch.write_bytes(update)
+        print('OK ',patch.name,flush=True)
+        checks.append(digest(patch)+'  '+patch.name+'\n')
     (dest/'SHA256SUMS.txt').write_text(''.join(sorted(checks)),encoding='utf8',newline='\n')
 
 if __name__=='__main__':

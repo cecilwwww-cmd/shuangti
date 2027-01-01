@@ -35,6 +35,27 @@ test('更新日志按公开清单显示完整内容，版本、锚点、筛选�
   })
 })
 
+test('官网清单与发布页供旧教师端读取的前六条、版本和日期一致',()=>{
+  const {history,releaseNotes}=require('../tools/history.cjs')
+  const {fromSite,fromGithub,compare}=require('../plugin/updates.cjs')
+  const {version,date,items}=history[0]
+  const body=releaseNotes()
+  assert(body.includes(date+'（北京时间）'))
+  assert.equal((body.match(/^# /gm)||[]).length,1)
+  const site=fromSite({format:1,version,history})
+  const github=fromGithub([{tag_name:'v'+version,draft:false,body,assets:[]}])
+  assert.equal(github.version,site.version)
+  assert.deepEqual(github.items,site.items)
+  assert.deepEqual(site.items,items.slice(0,6))
+  const stable=history.find(item=>item.version==='2.1.0')
+  assert.equal(stable.date,'2027-01-02')
+  assert(stable.items.some(item=>item.text.includes('组长')))
+  for(const beta of ['2.1.0-beta.2','2.1.0-beta.1']){
+    assert(history.some(item=>item.version===beta))
+    assert(compare(version,beta)>0)
+  }
+})
+
 test('缺少日志文件时仍可读软件更新步骤，公告正文只能作为纯文本显示',()=>{
   const {log,update} = build(null)
   assert.equal(log.sections.length,0)

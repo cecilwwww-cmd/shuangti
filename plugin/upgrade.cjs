@@ -21,6 +21,7 @@ const hash = content => createHash('sha256').update(content).digest('hex');
 const fail = (code,backup) => { throw Object.assign(new Error(code),{code,backup}); };
 const check = (ok,code='ST_FORMAT') => { if (!ok) fail(code); };
 const record = x => x && typeof x === 'object' && !Array.isArray(x);
+const editions = new Map([['teacher','双提工作台'],['control','双提主控台']]);
 function decode(buf) {
   try {
     const obj = JSON.parse(new TextDecoder('utf-8',{fatal:true}).decode(buf));
@@ -62,7 +63,7 @@ function validateName(name,seen) {
   }
 }
 
-function unpack(bytes,sha256,version) {
+function unpack(bytes,sha256,version,edition) {
   order(version);
   check(Buffer.isBuffer(bytes) && bytes.length <= 24*MiB);
   check(typeof sha256 === 'string' && sha256 === hash(bytes),'ST_HASH');
@@ -70,7 +71,9 @@ function unpack(bytes,sha256,version) {
   try { raw = gunzipSync(bytes,{maxOutputLength:48*MiB}); } catch { fail('ST_FORMAT'); }
   const pkg = inventory(raw);
   check(pkg.format === 1);
-  check(!Object.hasOwn(pkg,'edition') || pkg.edition === 'teacher','ST_EDITION');
+  // The original format has no edition field and always means teacher. A control
+  // upgrade needs an explicit selection by the host AND a control bundle.
+  check(editions.has(edition) && (Object.hasOwn(pkg,'edition') ? pkg.edition : 'teacher') === edition,'ST_EDITION');
   check(pkg.runtime === 'v24.15.0','ST_RUNTIME');
   check(pkg.version === version,'ST_VERSION');
   const names = Object.keys(pkg.files);
@@ -86,7 +89,7 @@ function unpack(bytes,sha256,version) {
   }
   const metadata = files.get('manifest.json');
   const manifest = decode(metadata);
-  check(manifest.id === 'shuangti-sync' && manifest.name === '双提工作台','ST_EDITION');
+  check(manifest.id === 'shuangti-sync' && manifest.name === editions.get(edition),'ST_EDITION');
   check(manifest.version === version,'ST_VERSION');
   const index = inventory(files.get('program.json'));
   check(index.version === version && Object.keys(index.files).length === files.size-1);
@@ -125,14 +128,14 @@ function current(root,rel,created) {
   return fs.readFileSync(file);
 }
 
-function installed(root,version) {
+function installed(root,version,edition) {
   check(typeof root === 'string' && path.isAbsolute(root) && path.basename(root) === 'shuangti-sync' &&
     path.basename(path.dirname(root)) === 'plugins','ST_PATH');
   for (const folder of [path.dirname(path.dirname(root)),path.dirname(root),root]) directory(folder);
   const flavor = decode(current(root,'flavor.json'));
   const manifest = decode(current(root,'manifest.json'));
-  check(flavor.edition === 'teacher' && ['windows-x64','macos-arm64','macos-x64'].includes(flavor.platform) &&
-    manifest.id === 'shuangti-sync' && manifest.name === '双提工作台','ST_EDITION');
+  check(flavor.edition === edition && ['windows-x64','macos-arm64','macos-x64'].includes(flavor.platform) &&
+    manifest.id === 'shuangti-sync' && manifest.name === editions.get(edition),'ST_EDITION');
   const target = order(version), active = order(manifest.version);
   const diff = target.findIndex((v,i)=>v!==active[i]);
   check(diff >= 0 && target[diff] > active[diff],'ST_VERSION');
@@ -203,10 +206,10 @@ function commit(root,previous,version,files,store) {
   }
 }
 
-function install({folder,version,bytes,sha256}) {
-  const files = unpack(bytes,sha256,version);
+function install({folder,version,bytes,sha256,edition='teacher'}) {
+  const files = unpack(bytes,sha256,version,edition);
   try {
-    const previous = installed(folder,version);
+    const previous = installed(folder,version,edition);
     const store = path.join(folder,'.updates');
     if (!stat(store)) fs.mkdirSync(store,{mode:0o700});
     directory(store);
@@ -217,7 +220,7 @@ function install({folder,version,bytes,sha256}) {
     }
     try {
       // A second window may have completed an update while this window was verifying.
-      check(installed(folder,version) === previous,'ST_BUSY');
+      check(installed(folder,version,edition) === previous,'ST_BUSY');
       return commit(folder,previous,version,files,store);
     } finally {
       try { fs.unlinkSync(lock); } catch {}

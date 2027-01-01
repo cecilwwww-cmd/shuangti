@@ -39,7 +39,7 @@ export function renderDesk(ctx,page){
  week=list.filter(r=>r.date>=start&&r.date<=today),
  students=relevant(s,ctx.classId),recent=list.filter(r=>r.date>=day(-6)&&r.date<=day(0)),
  boards=week.filter(r=>r.type==='board'), qa=week.filter(r=>qas.has(r.type)),
- tasks=s.tasks.filter(t=>!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')),
+ tasks=s.tasks.filter(t=>t.toId===s.me.id&&!t.done).sort((a,b)=>(a.due||'9999').localeCompare(b.due||'9999')),
  assessments=assessmentRows(students,week,start),
  count=outcome=>assessments.filter(row=>row.outcome===outcome).length,passed=count('已过三关');
  const details=[['students','users','学生档案',students.length+' 位学生'],['boards','inbox','收小黑板','本周已收 '+boards.length+' 张'],['qa','messages-square','答疑与分析','本周记录 '+qa.length+' 条'],['assessment','clipboard-check','期末测评','已过三关 '+passed+' 人']];

@@ -5,7 +5,7 @@ const path=require('node:path');
 const {spawn}=require('node:child_process');
 const {randomUUID}=require('node:crypto');
 const {shell}=require('electron');
-const ID='shuangti-sync';
+const ID='shuangti-sync', TEACHER_VIEW=ID+'-teacher';
 const HOMEPAGE='https://cecilwwww-cmd.github.io/shuangti/';
 const RELEASES='https://github.com/cecilwwww-cmd/shuangti/releases';
 function root(value) {
@@ -69,22 +69,98 @@ function button(box,label,action,cls='') {
 }
 const updateProblem=error=>({
   ST_HASH:'校验没有通过，请从双提官网下载完整的新版本重试。',
-  ST_PATH:'发现异常文件或链接，未继续。请使用完整解压的官方教师端。',
-  ST_EDITION:'请选择双提同步版的教师端仓库。',
+  ST_PATH:'发现异常文件或链接，未继续。请使用完整解压的官方安装包。',
+  ST_EDITION:'请核对仓库类型。主控台和教师端只能各自升级。',
   ST_RUNTIME:'此版本需要新的运行环境，请按更新说明下载与你的设备匹配的完整包。',
   ST_FORMAT:'更新包内容不完整。请重新下载，或查看软件更新说明。',
-  ST_VERSION:'只能更新比这个安装包更早的同步试用版教师端。请核对版本。',
-  ST_TARGET:'请选择能看到「00 从这里开始.md」的原教师端文件夹。直连 2.0 请单独保留。',
+  ST_VERSION:'只能更新较早版本的同步工作台。请核对版本。',
+  ST_TARGET:'请选择能看到「00 从这里开始.md」的原仓库文件夹。直连 2.0 请单独保留。',
   ST_SELF:'这是正在使用的仓库。请选择已关闭的旧仓库。',
-  ST_DEVICE:'两份教师端的系统或芯片类型不同，请下载对应设备版本。',
+  ST_DEVICE:'两份程序的系统或芯片类型不同，请下载对应设备版本。',
   ST_BUSY:'另一项更新正在进行，或文件正被其他程序修改。请稍后再试。',
   ST_WRITE:'写入未完成，程序已恢复。请检查磁盘空间和文件权限。',
   ST_RECOVERY:'部分文件需要恢复。请保留原仓库和备份，联系管理员后再使用。',
-  ENOENT:'未找到教师端程序。请检查是否已完整解压并选中正确的文件夹。',
+  ENOENT:'未找到双提程序。请检查是否已完整解压并选中正确的文件夹。',
   EACCES:'无法写入此文件夹。请检查权限后重试。',
   EPERM:'文件正被占用，或当前文件夹没有写入权限。',
   ENOSPC:'磁盘空间不足，请清理空间后再试。'
-})[error?.code]||'暂时不能更新。请检查网络或使用官网下载的新教师端升级旧仓库。';
+})[error?.code]||'暂时不能更新。请检查网络或从官网下载同类型新版升级旧仓库。';
+
+// Keep invitation contents in this modal and the verified teacher tab only.
+// No credentials in the Obsidian data file, command line, URLs, or storage.
+class JoinInstitution extends Modal {
+  constructor(plugin,initial=''){
+    super(plugin.app);
+    this.host=plugin;this.initial=initial;
+  }
+  onOpen(){
+    const h=this.host,box=this.contentEl;
+    this.modalEl.classList.add('st-sync-confirm','st-connect');
+    this.titleEl.setText('连接机构');
+    const label=h.control?'机构连接码或 HTTPS 地址':'老师邀请、机构连接码或 HTTPS 地址';
+    box.createEl('p',{text:h.control?'请使用机构管理员保管的连接信息。连接成功后，使用本机构的管理员账号登录。':
+      '复制管理员私发的整条邀请，确认机构后再设置密码。已有账号也可以只填机构连接码或地址。'});
+    const input=this.input=box.createEl('textarea',{attr:{rows:4,placeholder:h.control?'粘贴机构连接码或输入地址':'在这里粘贴整条邀请',maxlength:'4096',
+      'aria-label':label,autocomplete:'off',spellcheck:'false',autocapitalize:'off'}});
+    input.value=this.initial;
+    this.initial='';
+    const hint=box.createEl('div',{cls:'st-connect-result',attr:{role:'status','aria-live':'polite'}});
+    const controls=box.createDiv({cls:'st-update-actions'});
+    button(controls,'取消',()=>this.close());
+    const go=button(controls,'确认连接',async()=>{
+      if(go.disabled||h.ended)return;
+      go.disabled=true;
+      try{
+        const dest=resolve();
+        await h.change(dest.origin||'',dest.code||'',dest.invitation);
+        this.close();
+      }catch{
+        hint.setText('暂时无法连接，请核对邀请或检查仓库的写入权限。');
+        hint.dataset.error='true';
+        go.disabled=false;
+      }
+    },'mod-cta');
+    const resolve=()=>{
+      const dest=h.profiles.destination(input.value);
+      if(h.control&&dest.meeting)throw Error('这是同网演示邀请。请在双提教师端连接。');
+      if(h.control&&dest.invitation)throw Error('这是教师邀请。请用双提教师端打开，或在老师账号中点「打开教师端」。');
+      return dest;
+    };
+    const check=()=>{
+      hint.dataset.error='false';go.disabled=true;
+      if(!input.value.trim()){
+        hint.setText('仅使用可信来源的邀请。请勿在这里输入自己的密码。');return;
+      }
+      try{
+        const d=resolve();
+        hint.setText(d.meeting?'同网演示 · 仅限虚拟资料。请使用临时密码。关闭演示后恢复原连接。':(d.invitation?'已识别教师邀请。':'')+(d.code?
+          '机构标识 '+d.fingerprint.slice(0,6)+' · '+d.fingerprint.slice(-6)+'，连接后将核对服务器身份。':
+          '请确认机构地址 '+d.origin)+(h.prefs.origin?' 当前登录将结束。':''));
+        go.disabled=false;
+      }catch(e){
+        hint.dataset.error='true';
+        hint.setText(e.name==='TypeError'?'请粘贴完整的机构连接码或正确的机构地址。':e.message);
+      }
+    };
+    input.oninput=check;
+    input.onkeydown=e=>{if((e.ctrlKey||e.metaKey)&&e.key==='Enter'){e.preventDefault();go.click();}};
+    check();input.focus();
+  }
+  onClose(){
+    if(this.input)this.input.value='';
+    this.input=null;
+    this.contentEl.empty();
+    if(this.host.joinDialog===this)this.host.joinDialog=null;
+  }
+}
+
+function deliverToPage(web,pageURL,name,detail){
+  // Only static event types are accepted. JSON data never becomes program text.
+  const u=new URL(pageURL);
+  const data=JSON.stringify([u.origin,u.pathname,name,detail]).replace(/</g,'\\u003c')
+    .replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
+  return web.executeJavaScript('(([o,p,t,d])=>location.origin===o&&location.pathname===p&&window.dispatchEvent(new CustomEvent(t,{detail:d})))('+data+')');
+}
 
 class UpdateCenter extends Modal {
   constructor(host){
@@ -103,7 +179,7 @@ class UpdateCenter extends Modal {
     sw.onchange=()=>host.toggleChecks(sw.checked);
     label.createSpan({text:'自动检查更新'});
     button(prefs,'查看更新日志',()=>shell.openExternal(HOMEPAGE+'guide/#changelog'),'st-link');
-    if(!host.control)button(prefs,'升级旧仓库',()=>{this.close();host.oldVault();},'st-link');
+    button(prefs,'升级旧仓库',()=>{this.close();host.oldVault();},'st-link');
     this.paint();
   }
   paint(){
@@ -114,7 +190,7 @@ class UpdateCenter extends Modal {
     setIcon(badge.createSpan({cls:'st-update-icon'}),p.updated?'check-check':found?'package-open':'book-open-check');
     const identity=badge.createDiv();
     identity.createEl('strong',{text:p.control?'双提主控台':'双提教师端'});
-    identity.createEl('small',{text:(p.control?'':'联席与主讲共用 · ')+'当前 v'+p.manifest.version});
+    identity.createEl('small',{text:(p.control?'':'联席、主讲和组长共用 · ')+'当前 v'+p.manifest.version});
     const status=box.createEl('h3');
     if(p.updated) {
       status.setText('已安装 v'+p.updated);
@@ -136,14 +212,14 @@ class UpdateCenter extends Modal {
           row.createSpan({text:item.text});
         }
       }
-      box.createEl('p',{text:!p.control&&found.patch?'约 '+(found.patch.bytes/1048576).toFixed(1)+' MB。仅替换程序，保留档案和设置。请先保存工作，更新后将自动重新载入。':'请查看安装说明，先保留原仓库和数据。'});
+      box.createEl('p',{text:found.patch?'约 '+(found.patch.bytes/1048576).toFixed(1)+' MB。仅替换程序，保留档案和设置。请先保存工作，更新后将自动重新载入。':'请查看安装说明，先保留原仓库和数据。'});
     } else if(!p.checking&&!p.failedAt) {
       box.createEl('p',{text:p.prefs.automaticUpdates?'有新功能时会在工作台提醒你。':'自动检查已关闭，你可以随时手动检查。'});
     }
     const controls=box.createDiv({cls:'st-update-actions'});
     const action=button(controls,'重新检查',()=>p.check(true));
     action.disabled=!!p.checking;
-    if(found&&!p.checking&&!p.control&&found.patch){
+    if(found&&!p.checking&&found.patch){
       button(controls,'更新',()=>this.apply(found),'mod-cta');
     }else if((found||p.failedAt)&&!p.checking){
       button(controls,'查看下载',()=>shell.openExternal(HOMEPAGE+'download/'),'mod-cta');
@@ -151,17 +227,17 @@ class UpdateCenter extends Modal {
   }
   async apply(found){
     const p=this.host,box=this.info;
-    if(p.installing||p.updated||p.control||found!==p.offer||!found.patch)return;
+    if(p.installing||p.updated||found!==p.offer||!found.patch)return;
     this.waiting=p.installing=true;
     box.empty();
     const msg=box.createEl('p',{text:'正在下载更新并核对文件…'});
     try {
-      const bytes=await p.releases.download(requestUrl,found.patch);
+      const bytes=await p.releases.download(requestUrl,found.patch,p.control?'control':'teacher');
       if(this.closed||p.ended)return;
       msg.setText('正在保存上一版程序，请保持仓库打开…');
       await new Promise(done=>setTimeout(done,45));
       if(this.closed||p.ended)return;
-      const installed=p.upgrade.install({folder:p.folder,version:found.version,sha256:found.patch.sha256,bytes});
+      const installed=p.upgrade.install({folder:p.folder,version:found.version,sha256:found.patch.sha256,bytes,edition:p.control?'control':'teacher'});
       p.updated=installed.version;
       p.prefs.available='';
       p.offer=null;
@@ -192,16 +268,16 @@ class PreviousVault extends Modal {
     this.modalEl.classList.add('st-sync-confirm','st-update');
     this.titleEl.setText('升级旧仓库');
     const p=this.host,box=this.contentEl;
-    box.createEl('p',{text:'先保存并关闭旧教师端，再选择原来的仓库文件夹。也可以把文件夹拖到下方。'});
+    box.createEl('p',{text:'先保存并关闭旧仓库，再选择原来的仓库文件夹。也可以把文件夹拖到下方。'});
     const pick=box.createDiv({cls:'st-old-target'});
-    const input=pick.createEl('input',{attr:{type:'text',placeholder:'请选择旧教师端文件夹','aria-label':'旧教师端仓库路径',autocomplete:'off',readonly:''}});
+    const input=pick.createEl('input',{attr:{type:'text',placeholder:'请选择旧仓库文件夹','aria-label':'旧仓库路径',autocomplete:'off',readonly:''}});
     const file=pick.createEl('input',{attr:{type:'file',accept:'.md'}});
     file.hidden=true;
     const choose=async()=>{
       const dialog=require('electron').remote?.dialog;
       if(!dialog?.showOpenDialog)return file.click();
       try{
-        const selection=await dialog.showOpenDialog({title:'选择已关闭的双提教师端仓库',properties:['openDirectory'],buttonLabel:'选择这个仓库'});
+        const selection=await dialog.showOpenDialog({title:'选择已关闭的'+(p.control?'双提主控台':'双提教师端')+'仓库',properties:['openDirectory'],buttonLabel:'选择这个仓库'});
         if(!selection.canceled&&selection.filePaths?.[0]){
           input.value=selection.filePaths[0];
           input.oninput();
@@ -216,7 +292,7 @@ class PreviousVault extends Modal {
     button(actions,'取消',()=>this.close());
     const identify=()=>{
       const root=input.value.trim().replace(/^"(.*)"$/,'$1');
-      return p.releases.targetFolder(root,p.folder,p.platform,p.manifest.version);
+      return p.releases.targetFolder(root,p.folder,p.platform,p.manifest.version,p.control?'control':'teacher');
     };
     const run=button(actions,'已关闭旧仓库，确认升级',async()=>{
       if(run.disabled||p.installing)return;
@@ -228,11 +304,11 @@ class PreviousVault extends Modal {
         if(!this.modalEl.isConnected||p.ended)return;
         const now=identify();
         if(chosen.folder!==now.folder||chosen.version!==now.version)throw {code:'ST_TARGET'};
-        const bundle=p.releases.localBundle(p.folder,p.manifest.version);
+        const bundle=p.releases.localBundle(p.folder,p.manifest.version,p.control?'control':'teacher');
         p.upgrade.install({folder:chosen.folder,...bundle});
         box.empty();
         box.createEl('h3',{text:'原仓库已升级到 v'+p.manifest.version});
-        box.createEl('p',{text:'现在可以关闭这个新仓库，重新打开原来的教师端。首次打开会先备份本机数据。'});
+        box.createEl('p',{text:'现在可以关闭这个新仓库，重新打开原来的仓库。首次打开会先备份本机数据。'});
         box.createEl('p',{cls:'st-old-location',text:path.dirname(path.dirname(path.dirname(chosen.folder)))});
         button(box,'完成',()=>this.close(),'mod-cta');
       }catch(error){
@@ -242,11 +318,11 @@ class PreviousVault extends Modal {
       }finally{p.installing=false;}
     },'mod-cta');
     run.disabled=true;
-    detail.setText('仅支持 v2.1.0-beta.1 及之后的同步试用版教师端。');
+    detail.setText('只升级相同系统、芯片和用途的旧仓库。请勿选择个人直连版。');
     input.oninput=()=>{
       try{
         const old=identify();
-        detail.setText('双提教师端 v'+old.version+' → v'+p.manifest.version+'。仅替换程序，保留原档案和设置。');
+        detail.setText((p.control?'双提主控台':'双提教师端')+' v'+old.version+' → v'+p.manifest.version+'。仅替换程序，保留原档案和设置。');
         run.disabled=false;
       }catch(error){detail.setText(updateProblem(error));run.disabled=true;}
     };
@@ -267,10 +343,26 @@ class PreviousVault extends Modal {
   onClose(){this.contentEl.empty();}
 }
 
+const practiceRoles=Object.freeze({leader:'组长',lead:'主讲',assistant:'联席'});
 class WorkPage extends ItemView {
-  constructor(leaf,plugin){super(leaf);this.host=plugin;this.generation=0;}
-  getViewType(){return ID;}
-  getDisplayText(){return this.host.control?'双提主控台':'双提工作台';}
+  constructor(leaf,plugin,teacherTab=false){
+    super(leaf);this.host=plugin;this.generation=0;
+    this.practice=plugin.practiceLeaves?.get(leaf)||'';
+    this.teacherTab=teacherTab;this.admin=plugin.control&&!teacherTab;
+    this.teacherSession='shuangti-'+randomUUID();
+  }
+  getViewType(){return this.teacherTab?TEACHER_VIEW:ID;}
+  getState(){return this.practice?{practice:this.practice}:{};}
+  async setState(state){
+    const p=this.host,role=state?.practice;
+    if(!this.teacherTab||p.control||p.channel||p.invalidProfile||p.prefs.origin)return;
+    if(typeof role!=='string'||!Object.hasOwn(practiceRoles,role)||role===this.practice)return;
+    this.practice=role;
+    // Obsidian restores layout state after constructing the view. Replace the
+    // initial, unassigned view even when its local server is still starting.
+    if(this.generation)void this.loadPage();
+  }
+  getDisplayText(){return this.practice?'演练 · '+practiceRoles[this.practice]:this.admin?'双提主控台':this.teacherTab?'双提教师端':'双提工作台';}
   getIcon(){return this.host.control?'panels-top-left':'book-open-check';}
   async onOpen(){void this.loadPage();}
   async onClose(){this.generation++;this.web=null;this.contentEl.empty();this.host.chrome();}
@@ -284,7 +376,7 @@ class WorkPage extends ItemView {
     if(retry){
       box.createEl('button',{text:'重试',cls:'mod-cta'}).onclick=()=>this.loadPage();
       box.createEl('button',{text:'连接机构'}).onclick=()=>this.host.address();
-      if(this.host.prefs.origin)box.createEl('button',{text:'返回本机'}).onclick=()=>this.host.change('');
+      if(this.host.prefs.origin||this.host.channel||this.host.invalidProfile)box.createEl('button',{text:'返回本机'}).onclick=()=>this.host.change('');
       box.createEl('button',{text:'查看安装说明'}).onclick=()=>shell.openExternal(HOMEPAGE+'guide/');
     }
   }
@@ -306,6 +398,8 @@ class WorkPage extends ItemView {
   }
   async loadPage(){
     const gen=++this.generation,p=this.host;
+    if(p.invalidProfile){this.message('机构信息不完整','请用管理员发来的连接码重新连接，或明确选择返回本机。',true);return;}
+    if(p.channel&&p.channel.state!=='ready'){p.channel.render(this);return;}
     this.message(this.getDisplayText(),'正在打开工作台…');
     const waiting=setTimeout(()=>{
       if(gen===this.generation&&!this.web&&!p.ended&&!p.prefs.origin)
@@ -314,16 +408,17 @@ class WorkPage extends ItemView {
     try{
       const origin=p.prefs.origin||await p.local();
       if(gen!==this.generation||p.ended)return;
-      const url=new URL(p.control?'/admin/':'/',origin);
+      const url=new URL(this.admin?'/admin/':'/',origin);
       url.searchParams.set('obsidian','1');
       url.searchParams.set('client',p.manifest.version);
       url.searchParams.set('theme',p.prefs.theme);
       if(p.prefs.origin)url.searchParams.set('institution','1');
-      if(p.control&&!p.prefs.origin&&p.firstCode)url.hash=new URLSearchParams({activate:p.firstCode}).toString();
+      if(this.teacherTab)url.searchParams.set('teacherTab','1');
+      if(this.practice&&!p.control&&!p.channel&&!p.prefs.origin)url.searchParams.set('practice',this.practice);
       const doc=this.contentEl.ownerDocument;
       const web=doc.createElement('webview');
       web.className='st-sync-web';
-      web.setAttribute('partition',p.partition);
+      web.setAttribute('partition',this.teacherTab?this.teacherSession:p.partition);
       web.setAttribute('webpreferences','contextIsolation=yes,sandbox=yes,nodeIntegration=no,webSecurity=yes');
       web.setAttribute('title',this.getDisplayText());
       const current=()=>web===this.web&&gen===this.generation&&!p.ended;
@@ -344,7 +439,39 @@ class WorkPage extends ItemView {
         try{
           if(!trusted(web.getURL()))return;
           const cmd=JSON.parse(e.message.slice('shuangti-host:'.length));
-          if(cmd&&typeof cmd.action==='string')void p.handle(cmd,origin).catch(()=>new Notice('没有完成该操作，请重试。'));
+          if(!cmd||typeof cmd.action!=='string')return;
+          if(cmd.action==='bootstrap-ready'){
+            if(this.admin&&!p.prefs.origin&&!p.channel&&p.firstCode){
+              void deliverToPage(web,url.href,'st-bootstrap',{code:p.firstCode}).catch(()=>{
+                if(current())this.message('请重新打开主控台','首次开通信息未能读取，请重试。',true);
+              });
+            }
+            return;
+          }
+          if(cmd.action==='invitation-ready'){
+            const pending=p.pending;
+            if(!this.admin&&!this.teacherTab&&pending&&pending.expires>Date.now()&&
+              pending.partition===p.partition&&pending.code===(p.prefs.cloudCode||'')&&
+              (pending.code?p.channel?.state==='ready'&&p.prefs.origin===origin:pending.origin===origin)){
+              p.clearInvitation();
+              void deliverToPage(web,url.href,'st-invitation',{text:pending.invitation})
+                .catch(()=>new Notice('请在首次注册页粘贴完整邀请。'));
+            }
+            return;
+          }
+          if(cmd.action==='practice'){
+            if(!p.control&&!this.teacherTab&&!p.prefs.origin&&!p.channel&&p.worker)void p.rehearse();
+            return;
+          }
+          if(cmd.action==='teacher-window'){
+            if(this.admin)void p.teacherWindow();
+            return;
+          }
+          if(this.teacherTab&&['local','connect','activated','copilot'].includes(cmd.action)){
+            new Notice(p.control?'这是主控台中的独立教师标签。连接设置请回主控台，智能助手请打开双提教师端。':'演练仅使用虚拟班级。连接机构或使用助手，请回到双提工作台标签。');
+            return;
+          }
+          void p.handle(cmd,origin).catch(()=>new Notice('没有完成该操作，请重试。'));
         }catch{/* ignore text or messages from other frames */}
       });
       this.contentEl.empty();this.web=web;
@@ -361,11 +488,11 @@ class ConfigTab extends PluginSettingTab {
   display(){
     const el=this.containerEl,p=this.p;
     el.empty();
-    new Setting(el).setName('工作台').setDesc(p.prefs.origin|| (p.control?'本机独立主控台':'本机示例班'))
+    new Setting(el).setName('工作台').setDesc(p.channel?p.channel.info():p.prefs.origin|| (p.control?'本机独立主控台':'本机示例班'))
       .addButton(b=>b.setButtonText('连接机构').onClick(()=>p.address()));
-    if(p.prefs.origin)new Setting(el).setName('返回本机').setDesc('不会把机构数据复制到本机体验库。')
+    if(p.prefs.origin||p.channel)new Setting(el).setName('返回本机').setDesc('不会把机构数据复制到本机体验库。')
       .addButton(b=>b.setButtonText('返回本机').onClick(()=>p.change('')));
-    if(p.control&&!p.prefs.origin)new Setting(el).setName('本机联调').setDesc('只在同一台电脑上试用。把地址填入教师端的「连接机构」。重开主控台后请重新复制。')
+    if(p.control&&!p.prefs.origin&&!p.channel)new Setting(el).setName('本机联调').setDesc('只在同一台电脑上试用。把地址填入教师端的「连接机构」。重开主控台后请重新复制。')
       .addButton(b=>b.setButtonText('复制地址').onClick(()=>p.copyLocal()));
     new Setting(el).setName('接收更新提醒').setDesc('启动时检查，运行时每 6 小时检查。只读取公开的版本信息。')
       .addToggle(t=>t.setValue(p.prefs.automaticUpdates).onChange(value=>p.toggleChecks(value)));
@@ -384,15 +511,39 @@ module.exports=class Shuangti extends Plugin {
     this.releases=require(path.join(this.folder,'updates.cjs'));
     this.upgrade=require(path.join(this.folder,'upgrade.cjs'));
     this.partition='shuangti-'+randomUUID();
+    this.profiles=require(path.join(this.folder,'server','cloud-profile.cjs'));
+    this.channelFactory=require(path.join(this.folder,'server','cloud.cjs'));
     this.firstCode='';
     const saved=await this.loadData()||{};
     this.prefs={...saved,origin:'',theme:['ocean','night'].includes(saved.theme)?saved.theme:'linen',...this.releases.preferences(saved,!this.control)};
     this.prefs.origin=remember(saved.origin);
+    // Existing installations can bind the previously approved device once.
+    // No machine address, key or account is distributed with the package.
+    if(!saved.cloudCode&&!this.prefs.origin&&!saved.localOnly){
+      const prior=path.join(this.folder,'pilot','host.txt');
+      const stat=fs.lstatSync(prior,{throwIfNoEntry:false});
+      if(stat?.isFile()&&stat.size<1024){
+        try {
+          this.prefs.cloudCode=this.profiles.fromHost(fs.readFileSync(prior,'utf8'));
+          this.prefs.authorizedProfile=this.prefs.cloudCode;
+        }catch{this.invalidProfile=true;}
+      }
+    }
+    if(this.prefs.cloudCode){
+      this.prefs.origin='';
+      try{this.channel=this.makeChannel(this.prefs.cloudCode);}
+      catch{this.invalidProfile=true;}
+    }
     const title=this.control?'打开双提主控台':'打开双提工作台';
     this.registerView(ID,leaf=>new WorkPage(leaf,this));
+    this.practiceLeaves=new WeakMap();
+    this.registerView(TEACHER_VIEW,leaf=>new WorkPage(leaf,this,true));
+    if(this.control){
+      this.addCommand({id:'teacher-window',name:'打开教师端',callback:()=>this.teacherWindow()});
+    }
     this.addCommand({id:'open',name:title,callback:()=>this.show()});
     this.addCommand({id:'updates',name:'软件更新',callback:()=>this.check(true)});
-    if(!this.control)this.addCommand({id:'upgrade-old-vault',name:'升级旧仓库',callback:()=>this.oldVault()});
+    this.addCommand({id:'upgrade-old-vault',name:'升级旧仓库',callback:()=>this.oldVault()});
     this.addCommand({id:'connect',name:'连接机构',callback:()=>this.address()});
     if(this.control)this.addCommand({id:'local-address',name:'复制本机联调地址',callback:()=>this.copyLocal()});
     this.addRibbonIcon('book-open-check',title,()=>this.show());
@@ -401,6 +552,7 @@ module.exports=class Shuangti extends Plugin {
     this.registerEvent(this.app.workspace.on('layout-change',()=>this.chrome()));
     this.app.workspace.onLayoutReady(()=>{
       if(this.ended)return;
+      this.channel?.begin();
       void this.show();
       this.registerInterval(window.setInterval(()=>{void this.check();},5*60*1000));
       this.registerDomEvent(window,'online',()=>{if(this.failedAt)void this.check(false,true);});
@@ -410,7 +562,7 @@ module.exports=class Shuangti extends Plugin {
   }
   chrome(){
     const w=this.app.workspace,view=w.activeLeaf?.view;
-    const here=view?.getViewType?.()===ID;
+    const here=[ID,TEACHER_VIEW].includes(view?.getViewType?.());
     const inSide=w.activeLeaf?.getRoot?.()===w.rightSplit||w.activeLeaf?.getRoot?.()===w.leftSplit;
     const shown=this.pages().some(p=>p.containerEl?.getClientRects?.().length>0);
     const active=!this.ended&&!!(here||inSide&&shown);
@@ -418,7 +570,52 @@ module.exports=class Shuangti extends Plugin {
     if(active)document.body.dataset.stSyncTheme=this.prefs.theme;
     else delete document.body.dataset.stSyncTheme;
   }
-  pages(){return this.app.workspace.getLeavesOfType(ID).map(l=>l.view).filter(v=>v instanceof WorkPage);}
+  pages(){return [ID,TEACHER_VIEW].flatMap(id=>this.app.workspace.getLeavesOfType(id)).map(l=>l.view).filter(v=>v instanceof WorkPage);}
+  async rehearse(){
+    if(this.openingPractice||this.control||this.prefs.origin||this.channel||this.invalidProfile||this.ended)return;
+    this.openingPractice=true;
+    const w=this.app.workspace;
+    try{
+      const existing=w.getLeavesOfType(TEACHER_VIEW);
+      const practiceOf=leaf=>leaf.view?.practice||leaf.getViewState?.()?.state?.practice;
+      if(existing.filter(l=>!practiceOf(l)).length>3){new Notice('请先关闭不使用的教师标签。');return;}
+      let leader;
+      for(const role of Object.keys(practiceRoles)){
+        if(this.ended||this.prefs.origin||this.channel)return;
+        let leaf=existing.find(l=>practiceOf(l)===role);
+        if(!leaf){
+          leaf=w.getLeaf('tab');
+          this.practiceLeaves.set(leaf,role);
+          await leaf.setViewState({type:TEACHER_VIEW,state:{practice:role},active:true});
+        }
+        if(leaf.isDeferred&&typeof leaf.loadIfDeferred==='function')await leaf.loadIfDeferred();
+        if(role==='leader')leader=leaf;
+      }
+      if(leader)await w.revealLeaf(leader);
+      this.chrome();
+    }catch{new Notice('演练标签未全部打开，请再点一次「三人演练」。');}
+    finally{this.openingPractice=false;}
+  }
+  async teacherWindow(){
+    if(!this.control||this.ended||this.invalidProfile||this.channel&&this.channel.state!=='ready')return;
+    // Distinct session partitions make it possible to work side-by-side
+    // without sharing the administrator's session or other teachers' cookies.
+    const w=this.app.workspace;
+    if(w.getLeavesOfType(TEACHER_VIEW).length>=6){new Notice('请先关闭不使用的教师标签。');return;}
+    try {
+      const leaf=w.getLeaf('tab');
+      await leaf.setViewState({type:TEACHER_VIEW,active:true});
+      await w.revealLeaf(leaf);this.chrome();
+    }catch{new Notice('请在命令面板选择「打开教师端」重试。');}
+  }
+  makeChannel(code){
+    const legacy=this.prefs.authorizedProfile===code;
+    return this.channelFactory(this,{Notice,setIcon,clipboard:require('electron').clipboard},code,legacy);
+  }
+  clearInvitation(){
+    this.pending=null;
+    clearTimeout(this.invitationTimer);
+  }
   async show(){
     const w=this.app.workspace;
     let leaf=w.getLeavesOfType(ID)[0];
@@ -429,7 +626,12 @@ module.exports=class Shuangti extends Plugin {
     }
     await w.revealLeaf(leaf);this.chrome();
   }
-  save(){return this.saveData({...this.prefs,origin:remember(this.prefs.origin)});}
+  save(){
+    const saved={...this.prefs,origin:remember(this.prefs.origin)};
+    // Temporary rooms are never remembered or substituted for an institution.
+    if(this.meetingReturn&&saved.cloudCode?.startsWith('STL1-'))Object.assign(saved,this.meetingReturn);
+    return this.saveData(saved);
+  }
   async local(){
     if(this.ended)throw Error('closed');
     if(this.starting)return this.starting;
@@ -470,21 +672,37 @@ module.exports=class Shuangti extends Plugin {
     return this.starting;
   }
   async copyLocal(){
-    if(this.prefs.origin)return new Notice('已连接机构，请使用机构提供的正式地址。');
+    if(this.prefs.origin||this.channel||this.invalidProfile)return new Notice('请使用主控台「老师账号」的邀请功能。');
     try{await navigator.clipboard.writeText(await this.local());new Notice('已复制。仅本机可用，重开主控台后请重新复制。');}
     catch{new Notice('未能复制本机地址，请确认主控台已打开。');}
   }
   address(url=''){
-    const show=url?root(url):this.prefs.origin;
-    new Question(this,'连接机构',url?'请核对机构地址，确认后才会跳转登录。':'填写管理员提供的机构地址，确认后再登录。','连接',
-      async value=>this.change(root(value)),show).open();
+    if(this.joinDialog||this.ended)return;
+    this.joinDialog=new JoinInstitution(this,url?root(url):'');
+    this.joinDialog.open();
   }
-  async change(origin){
-    this.prefs.origin=origin;
+  async change(origin,cloudCode='',invitation=''){
+    const next=cloudCode?this.makeChannel(cloudCode):null;
+    if(origin)origin=root(origin);
+    const before=this.prefs,prior=this.meetingReturn;
+    if(cloudCode.startsWith('STL1-')){
+      this.meetingReturn??={origin:remember(before.origin),cloudCode:before.cloudCode||'',localOnly:!!before.localOnly};
+    }else this.meetingReturn=null;
+    this.prefs={...before,origin:cloudCode?'':origin,cloudCode,localOnly:!origin&&!cloudCode};
+    try{await this.save();}catch(err){this.prefs=before;this.meetingReturn=prior;next?.shutdown();throw err;}
+    this.channel?.shutdown();
+    if(!this.control)for(const pane of this.pages())if(pane.teacherTab)pane.leaf.detach();
+    this.channel=next;this.invalidProfile=false;
+    this.clearInvitation();
     this.partition='shuangti-'+randomUUID();
-    await this.save();
-    this.tab.display();
-    for(const v of this.pages())void v.loadPage();
+    for(const page of this.pages())page.teacherSession='shuangti-'+randomUUID();
+    if(invitation&&!this.control){
+      this.pending={partition:this.partition,origin,code:cloudCode,invitation,expires:Date.now()+600000};
+      this.invitationTimer=setTimeout(()=>this.clearInvitation(),600000);
+    }
+    if(this.tab?.containerEl?.isConnected)this.tab.display();
+    if(this.channel)this.channel.begin();
+    else for(const v of this.pages())void v.loadPage();
   }
   async persistCheck(){
     try{await this.save();}
@@ -501,7 +719,7 @@ module.exports=class Shuangti extends Plugin {
     for(const page of this.pages())void page.mark(visible);
   }
   oldVault(){
-    if(!this.control&&!this.installing&&!this.updated)new PreviousVault(this).open();
+    if(!this.installing&&!this.updated)new PreviousVault(this).open();
     else if(this.updated)new Notice('请重新打开当前仓库后再升级其他仓库。');
   }
   updateInfo(){
@@ -536,7 +754,7 @@ module.exports=class Shuangti extends Plugin {
       bar.append(lead);
     }
     const actions=document.createElement('div');
-    if(!this.control&&result.patch){
+    if(result.patch){
       const note=document.createElement('small');
       note.textContent='请先保存工作。更新后将自动重新载入。';
       bar.append(note);
@@ -572,7 +790,7 @@ module.exports=class Shuangti extends Plugin {
     if(manual)this.updateInfo();
     this.updatesDialog?.paint();
     try{
-      const result=await this.releases.latest(requestUrl,this.manifest.version);
+      const result=await this.releases.latest(requestUrl,this.manifest.version,this.control?'control':'teacher');
       if(this.ended||(!manual&&!p.automaticUpdates))return;
       this.offer=result;
       this.failedAt=0;
@@ -600,11 +818,16 @@ module.exports=class Shuangti extends Plugin {
         this.prefs.theme=cmd.theme;this.chrome();await this.save();break;
       case 'connect':if(typeof cmd.url==='string')this.address(cmd.url);break;
       case 'local':
-        if(this.prefs.origin)new Question(this,'返回本机','本次机构会话将关闭。已保存的课程和档案仍保留在机构服务中。','返回本机',()=>this.change('')).open();
+        if(this.meetingReturn){
+          const prior=this.meetingReturn;
+          new Question(this,'退出同网演示','这台电脑将离开本次演示，恢复演示前的连接。请先保存未提交的内容。','退出演示',()=>this.change(prior.origin,prior.cloudCode)).open();
+          break;
+        }
+        if(this.prefs.origin||this.channel||this.invalidProfile)new Question(this,'返回本机','本次机构会话将关闭。已保存的课程和档案仍保留在机构服务中。','返回本机',()=>this.change('')).open();
         break;
       case 'activated':if(!this.prefs.origin)this.firstCode='';break;
       case 'notify':
-        if(typeof cmd.text==='string'&&/^\d+ [条项](?:新消息|新任务|任务有反馈)(，\d+ [条项](?:新消息|新任务|任务有反馈)){0,2}$/.test(cmd.text)){
+        if(typeof cmd.text==='string'&&/^\d{1,8} (?:条新消息|项新任务|项任务有反馈|位新学生|份新资料)(?:，\d{1,8} (?:条新消息|项新任务|项任务有反馈|位新学生|份新资料)){0,4}$/.test(cmd.text)){
           try{new Notification('双提工作台',{body:cmd.text,tag:ID});}catch{new Notice(cmd.text);}
         }break;
       case 'release':void this.check(true);break;
@@ -645,7 +868,7 @@ module.exports=class Shuangti extends Plugin {
     }
   }
   onunload(){
-    this.ended=true;this.firstCode='';
+    this.ended=true;this.firstCode='';this.clearInvitation();this.channel?.shutdown();this.joinDialog?.close();
     this.updatesDialog?.close();
     document.body.classList.remove('st-sync-active');delete document.body.dataset.stSyncTheme;
     const worker=this.worker;

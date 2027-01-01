@@ -8,6 +8,7 @@ const fs = require('node:fs');
 const {gzipSync,gunzipSync} = require('node:zlib');
 const {createHash} = require('node:crypto');
 const {install} = require('../plugin/upgrade.cjs');
+const {localBundle,targetFolder,fromSite,download} = require('../plugin/updates.cjs');
 
 const encode = data => Buffer.from(data).toString('base64');
 const hash = data => createHash('sha256').update(data).digest('hex');
@@ -115,9 +116,85 @@ test('rejects invalid contents, wrong edition and unsupported runtime before ins
   assert.equal(fs.existsSync(path.join(folder,'.updates')),false);
 });
 
+test('主控台在线升级核对更新包标志、内部清单和已安装仓库，拒绝互换附件',async t=>{
+  const previous='2.1.0',version='2.1.1',edition='control';
+  const control=v=>metadata(v).replace('双提工作台','双提主控台');
+  const target=fixture(t),teacher=fixture(t);
+  const flavor=JSON.stringify({edition,platform:'windows-x64'});
+  target.write('flavor.json',flavor);
+  target.write('manifest.json',control(previous));
+  const overrides={'manifest.json':control(version)};
+  const change=pkg=>{pkg.edition=edition;};
+  const program=packet(target.folder,{version,overrides,change});
+  const updates={format:1,version,history:[{version}],control:{bytes:program.bytes.length,sha256:program.sha256}};
+  const {patch}=fromSite(updates,edition);
+  const bytes=await download(async({url})=>{
+    assert(url.endsWith('/download/v2.1.1/shuangti-control-update-v2.1.1.stupdate'));
+    return {status:200,arrayBuffer:program.bytes};
+  },patch,edition);
+  const job={folder:target.folder,version,edition,bytes,sha256:patch.sha256};
+  for(const invalid of [
+    {...job,edition:'teacher'},
+    {...job,folder:teacher.folder},
+    {...packet(target.folder,{version}),edition},
+    {...packet(target.folder,{version,overrides}),edition},
+    {...packet(target.folder,{version,change}),edition},
+  ])assert.throws(()=>install(invalid),{code:'ST_EDITION'});
+  for(const vault of [teacher,target])assert(!fs.existsSync(path.join(vault.folder,'.updates')));
+  const result=install(job);
+  assert.equal(result.previous,previous);
+  target.verify(target.folder,{'manifest.json':control(version),'flavor.json':flavor,
+    'data.json':'{"theme":"ocean","check":true}','../../../.shuangti/demo/shuangti.sqlite':'synthetic DB'});
+  target.verify(result.backup,{'manifest.json':control(previous)});
+  teacher.verify();
+  assert.throws(()=>install(job),{code:'ST_VERSION'});
+});
+
+test('主控台从同系统同角色仓库离线升级，教师端与主控台不能混装',t=>{
+  const previous='2.1.0-beta.2',version='2.1.0';
+  const control=v=>metadata(v).replace('双提工作台','双提主控台');
+  for(const platform of ['windows-x64','macos-arm64','macos-x64']){
+    const target=fixture(t,platform),teacher=fixture(t,platform),fresh=fixture(t,platform);
+    const root=path.resolve(target.folder,'../../..');
+    const other=path.resolve(teacher.folder,'../../..');
+    const flavor=JSON.stringify({edition:'control',platform});
+    target.write('flavor.json',flavor);
+    target.write('manifest.json',control(previous));
+    fresh.write('flavor.json',flavor);
+    const updates={
+      'server/cloud.cjs':'module.exports = {};',
+      'server/cloud-transport.cjs':'module.exports = {};',
+      'manifest.json':control(version)
+    };
+    const payload=packet(fresh.folder,{version,overrides:updates});
+    const program=JSON.parse(gunzipSync(payload.bytes));
+    for(const [rel,encoded] of Object.entries(program.files))fresh.write(rel,Buffer.from(encoded,'base64'));
+    const select=(path,device=platform,edition='control')=>targetFolder(path,fresh.folder,device,version,edition);
+    assert.deepEqual(select(root),{folder:target.folder,version:previous});
+    assert.throws(()=>select(root,platform,'teacher'),{code:'ST_EDITION'});
+    assert.throws(()=>select(other),{code:'ST_EDITION'});
+    assert.throws(()=>select(root,platform==='windows-x64'?'macos-x64':'windows-x64'),{code:'ST_DEVICE'});
+    assert.throws(()=>localBundle(fresh.folder,version),{code:'ST_EDITION'});
+    const bundle=localBundle(fresh.folder,version,'control');
+    assert.equal(bundle.edition,'control');
+    assert.equal(JSON.parse(gunzipSync(bundle.bytes)).edition,'control');
+    assert.throws(()=>install({folder:target.folder,...bundle,edition:'teacher'}),{code:'ST_EDITION'});
+    assert.throws(()=>install({folder:teacher.folder,...bundle}),{code:'ST_EDITION'});
+    assert.throws(()=>install(packet(target.folder,{version})),{code:'ST_EDITION'});
+    assert.throws(()=>install({...packet(target.folder,{version}),edition:'control'}),{code:'ST_EDITION'});
+    assert(!fs.existsSync(path.join(target.folder,'.updates')));
+    const {backup}=install({folder:target.folder,...bundle});
+    target.verify(backup,{'manifest.json':control(previous),'main.js':'old program'});
+    target.verify(target.folder,{...updates,'flavor.json':flavor,'data.json':'{"theme":"ocean","check":true}',
+      '../../../.shuangti/demo/shuangti.sqlite':'synthetic DB','../../../个人笔记.md':'我的笔记'});
+    assert.throws(()=>select(root),{code:'ST_VERSION'});
+    teacher.verify();
+  }
+});
+
 test('refuses unsafe names, conflicting casing and unexpected root files',t=>{
   const {folder,verify,old} = fixture(t);
-  for (const rel of ['../copilot/main.js','manifest.JSON','flavor.json','data.json','runtime/node',
+  for (const rel of ['../copilot/main.js','manifest.JSON','flavor.json','data.json','runtime/node','cloud.cjs',
     'public/../main.js','public//x.js','public\\nested.js','public/.hidden.js','public/aux.js',
     'public/main.js:other.js','public/MAIN.js','public/LEARNING/b.js','public/main.js/a.js',
     'manual/old.sqlite','server/a.js','server/node_modules/extra.cjs','public/%2e%2e/out.js']) {

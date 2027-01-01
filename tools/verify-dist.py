@@ -2,7 +2,6 @@
 import argparse
 import io
 import gzip
-import base64
 import json
 from pathlib import Path
 import struct
@@ -82,12 +81,16 @@ def main():
             file=args.out/f'shuangti-{edition}-{platform}-v{build.VERSION}.zip'
             check(file,edition,platform,base,runtime,cp)
             filenames.add(file.name)
-    name=build.patch_filename()
-    filenames.add(name)
-    payload=json.loads(gzip.decompress((args.out/name).read_bytes()))
-    expected={'format':1,'version':build.VERSION,'runtime':build.NODE,
-              'files':{k:base64.b64encode(v).decode('ascii') for k,v in base.items()}}
-    require(payload==expected,'Invalid teacher program update')
+    for edition in build.EDITIONS:
+        name=build.patch_filename(edition)
+        filenames.add(name)
+        require((args.out/name).stat().st_size<=24*build.MIB,f'Compressed {edition} update too large')
+        with gzip.open(args.out/name,'rb') as stream:
+            payload=stream.read(48*build.MIB+1)
+        require(len(payload)<=48*build.MIB and payload==build.patch_content(base,edition),f'Invalid {edition} program update')
+        envelope=json.loads(payload)
+        require(('edition' not in envelope if edition=='teacher' else envelope.get('edition')=='control'),
+                f'Unexpected edition in {name}')
     manual=f'shuangti-manual-v{build.VERSION}.pdf'
     if (args.out/manual).exists():
         filenames.add(manual)

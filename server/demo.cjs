@@ -3,13 +3,14 @@
 // This module is loaded only for a separate, loopback-only demonstration database.
 // All characters, account names, classroom images and events are invented.
 const { id, now, hash } = require('./fields.cjs');
-const { passwordHash } = require('./auth.cjs');
+const { passwordHash, addUser } = require('./auth.cjs');
 
 const accounts = [
   ['lu', '陆知夏', 'assistant'],
   ['gu', '顾书宁', 'assistant'],
   ['zhou', '周明远', 'lead'],
-  ['admin', '林老师', 'admin']
+  ['admin', '林老师', 'admin'],
+  ['lin', '林知行', 'leader']
 ].map(([username,name,role]) => ({username,name,role,password:'Demo-Winter42'}));
 
 function board(down) {
@@ -36,16 +37,28 @@ function board(down) {
 
 async function seed(db) {
   if (!db.demo) throw new Error('演示资料只可写入演示库');
-  if (db.meta('seeded')) return;
+  if (db.meta('seeded') && db.meta('demoLeaderUsername')) return;
   const password = await passwordHash(accounts[0].password);
   db.transaction(() => {
-    if (db.meta('seeded')) return;
+    if (db.meta('seeded')) {
+      if (db.meta('demoLeaderUsername')) return;
+      // Never turn a previously created demo user into a fixed-password account.
+      const leader = accounts.find(a => a.role === 'leader');
+      let username = leader.username;
+      for (let n = 2; db.get('SELECT 1 FROM users WHERE id=? OR username=?',username,username); n++) {
+        username = leader.username + n;
+      }
+      addUser(db,{...leader,id:username,username,passwordHash:password});
+      db.run("INSERT INTO meta VALUES('demoLeaderUsername',?)",username);
+      db.audit('admin','demo.leader',username);
+      return;
+    }
     const today = new Date();
     const day = offset => new Date(+today + 28800000 + offset*86400000).toISOString().slice(0,10);
     const monday = day(-((new Date(day(0)).getUTCDay()+6)%7));
     for (const {username,name,role} of accounts) {
-      db.run('INSERT INTO users(id,username,name,role,passwordHash,createdAt) VALUES (?,?,?,?,?,?)',
-        username,username,name,role,password,now());
+      addUser(db,{id:username,username,name,role,passwordHash:password});
+      if (role === 'leader') db.run("INSERT INTO meta VALUES('demoLeaderUsername',?)",username);
     }
     db.run("INSERT INTO terms VALUES('autumn',2026,'秋','','高中物理',0,?)",now());
     db.run("INSERT INTO terms VALUES('spring',2026,'春','','高中物理',1,?)",now());

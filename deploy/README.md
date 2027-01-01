@@ -111,3 +111,8 @@ runuser -u shuangti -- env -i /usr/bin/node /opt/shuangti/current/server/index.c
 ```bash
 ln -sfnT data-2 /var/lib/shuangti/live && systemctl start shuangti
 ```
+
+
+## 已安装 2.1.0-beta.2 私有同步服务的升级
+
+仅限按原版路径安装的 Ubuntu 24.04 服务器。参见[升级说明](upgrade/README.md)。在源码根目录执行 `python -B deploy/upgrade/build.py`，再加 `--check` 核验副本。构建结果和摘要在 `dist/server/`。如有上版源码，可将 `ST_BETA2_SOURCE` 指向单独检出的上版目录，运行 `python -B deploy/upgrade/test.py` 做隔离测试。请勿给新主机直接套用升级命令。

@@ -12,7 +12,7 @@
 | `server/` | 单机构 API、角色权限、SQLite 和增量通知 |
 | `plugin/` | Obsidian 桌面宿主、便携启动入口与设置 |
 | `manual/` | 下载页、使用说明、公开演示截图 |
-| `deploy/` | 单机部署样例 |
+| `deploy/` | 机构部署与升级说明 |
 | `tests/`、`tools/` | 回归、性能试验、打包与发布检查 |
 
 ## 本地开发
@@ -35,16 +35,23 @@ node tests/pilot.cjs
 
 ```sh
 npm run smoke
+node tests/onboarding.cjs
+node tests/assignment.cjs
+node tests/practice.cjs
+node tests/three-roles.cjs
 node tests/manual-browser.cjs manual --require-images
 ```
 
 ## 更新手册插图
 
-请在有中文字体的测试机上使用内置虚构班。下面的命令会覆盖图片。核对浅色和夜间各十张，尤其注意窗口提示、个人路径、剪贴板信息、姓名与作答原图。只接受脚本生成的示例数据。`profile.png` 和 `profile-night.png` 的内容经逐张复核后，才可相应更新发行检查工具里的精确摘要。
+请在有中文字体的测试机上使用内置虚构班。下面的命令会覆盖图片。核对浅色和夜间各十一张，尤其注意窗口提示、个人路径、剪贴板信息、姓名与作答原图。只接受脚本生成的示例数据。`profile.png` 和 `profile-night.png` 的内容经逐张复核后，才可相应更新发行检查工具里的精确摘要。
 
 ```sh
 node tests/flow.cjs --images
 node tests/manual-learning.cjs --images
+# 设置 ST_ASSIGN_SHOTS 指向临时目录，再用以下命令生成 assignment-team 和 assignment-team-night
+node tests/assignment.cjs
+# 确认两张图片仅含虚构资料后，分别保存为 manual/images/assignment.png、assignment-night.png
 node tests/manual-release.cjs manual --images-only --require-images
 ```
 
@@ -52,8 +59,8 @@ node tests/manual-release.cjs manual --images-only --require-images
 
 每次新增功能、上线新板块或修复问题，都发布比上一版高的版本号。只改网页或推送源码不会触发版本提醒。
 
-1. 同时修改 `package.json`、`plugin/manifest.json` 和 `public/base.js` 中的版本。按时间倒序在 `manual/history.js` 首位添加日期和分类条目，再更新 `CHANGELOG.md` 的下载说明。教师端显示前 6 条，手册保留全部。`node tools/history.cjs` 校验顺序与版本，并输出供 GitHub Release 使用的说明。
-2. 走完下面的验证，保留旧 Git 标签。用新标签发布 Release，上传下载目录里的 6 个 ZIP、1 个教师端 `.stupdate`、PDF 和 SHA256SUMS.txt。发布后把这一次的 `dist/site` 部署到 `gh-pages`，其 `updates.json` 自动携带新的校验值。两条查询路径都可独立提示新版本。
+1. 同时修改 `package.json`、`plugin/manifest.json` 和 `public/base.js` 中的版本。运行 `node tests/manual-release.cjs manual --images-only --require-images` 刷新离线版本号。按时间倒序在 `manual/history.js` 首位添加北京时间的日期和分类条目，再同步 `CHANGELOG.md` 中的日期、条目和下载说明。教师端显示前 6 条，手册保留全部。`node tools/history.cjs` 校验顺序与版本，并输出供 GitHub Release 使用的说明。
+2. 走完下面的验证，保留旧 Git 标签。用新标签发布 Release，上传下载目录里的 6 个 ZIP、教师端和主控台各 1 个 `.stupdate`、PDF 和 SHA256SUMS.txt。发布后把这一次的 `dist/site` 部署到 `gh-pages`，其 `updates.json` 自动携带新的校验值。两条查询路径都可独立提示新版本。
 3. 无需向老师逐个发送地址。用上一版演示库验证有提示、点更新、自动载入、重新登录，核对原始图片与最近任务。仅验证过的运行时才能安装增量包。更换运行时须另外发布完整包并说明迁移路径。
 
 更新程序只含发行清单中的双提程序，下载地址固定为本仓库的 Release。`.shuangti`、`data.json`、`runtime`、`flavor.json`、Copilot 与个人笔记都不进入替换列表。上一版程序和回退记录在插件目录的 `.updates`。升级前数据库快照位于数据目录的 `backups`，以 `upgrade-` 开头。遇到手动恢复提示，请停止使用该库，另存原目录并在空目录验证[恢复步骤](deploy/README.md)。
@@ -70,7 +77,7 @@ node tests/manual-release.cjs manual --images-only --require-images
 python -B tools/audit-release.py
 python -B tools/package.py
 python -B tools/audit-release.py --expect-zips 6
-node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.0-beta.2.pdf
+node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.0.pdf
 npm run site
 python -B tools/verify-dist.py
 node tools/check-update.cjs
@@ -78,10 +85,10 @@ node tests/manual-browser.cjs dist/manual --require-images
 node tests/manual-browser.cjs dist/site --require-images
 ```
 
-4. 在全新目录解压安装包。用独立 Obsidian 配置检查首次打开、外观、停用 Copilot 后的基本教学、教学转交、派任务和回复。每个平台标明实机验证情况。
+4. 在全新目录解压安装包。用独立 Obsidian 配置和虚拟资料检查邀请注册、首次设备登记、已有 HTTPS 机构和本机体验。核对联席归档、主讲只读和派任务、组长分配联席和接收普通任务、管理员分班。停用 Copilot 后复核基本教学。分别检查教师端一键更新、同类旧仓库升级和跨类型拦截。按平台记录实机验证情况。
 5. `dist/downloads/` 为发布附件。`dist/site/` 可独立发布到静态托管。离线阅读时保持 `dist/manual/` 与 `dist/downloads/` 相邻。不要发布缓存、正在使用的仓库或服务数据，不要将机构的登录入口填进公共站点。
 6. 在发布草稿中比对附件大小、SHA-256 和标签。公开后用未登录的浏览器检查下载页、两类仓库和 PDF，确认当前版本不会被提示重复升级。
 
 ## 提交问题
 
-可以写下操作系统、Obsidian 版本、双提版本、身份和复现步骤。使用演示班重现后再提供截图。涉及账号、凭据、个人信息或安全问题，请联系机构管理员走私下渠道，勿在公开问题区上传日志、邀请码或学生原图。
+可以写下操作系统、Obsidian 版本、双提版本、身份和复现步骤。使用演示班重现后再提供截图。涉及账号、凭据、个人信息或安全问题，请联系机构管理员走私下渠道，勿在公开问题区上传日志、机构连接码、设备码、完整邀请或学生原图。

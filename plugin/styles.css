@@ -1,0 +1,41 @@
+.workspace-leaf-content[data-type="shuangti-sync"]>.view-content{padding:0!important;overflow:hidden;position:relative;display:flex;align-items:stretch;background:#fbfaf6}
+.workspace-leaf-content[data-type="shuangti-sync"]>.view-header{display:none!important}
+.st-sync-web{flex:1 1 auto;display:flex;width:100%;height:100%;overflow:hidden;min-height:0;min-width:0;border:none}
+body.st-sync-active .workspace-ribbon:is(.mod-left,.mod-primary),body.st-sync-active .status-bar{display:none!important}
+body.st-sync-active[data-st-sync-theme=linen]{--st-surface:#fbfaf6;--st-side:#f4f1eb;--st-line:#e4dfd5;--st-label:#1a1e27}
+body.st-sync-active[data-st-sync-theme=ocean]{--st-surface:#eff7ff;--st-side:#e7f2ff;--st-line:#d6e5f5;--st-label:#112e49}
+body.st-sync-active[data-st-sync-theme=night]{--st-surface:#101d2b;--st-side:#122335;--st-line:#34495e;--st-label:#eaf4ff}
+body.st-sync-active .workspace-leaf-content[data-type="shuangti-sync"]>.view-content{background:var(--st-surface)}
+body.st-sync-active :is(.workspace-tab-header-container,.titlebar){background:var(--st-side)!important;border-color:var(--st-line);--tab-text-color:var(--st-label);--tab-text-color-active:var(--st-label);--tab-container-background:var(--st-side);--tab-background-active:var(--st-surface)}
+body.st-sync-active .workspace-tab-header.is-active{background:var(--st-surface)!important}
+body.st-sync-active .st-sync-launch :is(h2,p){color:var(--st-label)}
+.st-sync-launch{margin:auto;display:grid;justify-items:center;text-align:center;gap:16px;max-width:470px;padding:30px;color:#16344b;font-size:15px}
+.st-sync-launch h2{font-weight:650;color:inherit;font-size:22px;margin:0}
+.st-sync-launch p{margin:0;color:#476880;overflow-wrap:anywhere;line-height:1.75}
+.st-sync-launch svg{height:32px;width:32px;color:#0869ab}
+.st-sync-launch .mod-cta,.st-sync-confirm button.mod-cta{background:#0967aa;color:white;box-shadow:none}
+.st-sync-launch button,.st-sync-confirm button{height:auto;min-height:40px;padding:9px 18px;border-radius:20px;font-size:14px;font-weight:550}
+.st-sync-confirm .modal-content p {overflow-wrap:anywhere;line-height:1.7;user-select:text}
+.st-sync-confirm .modal-button-container{display:flex;flex-wrap:wrap;gap:8px}
+.st-sync-confirm input{width:100%;margin:0 0 12px;height:40px}
+body.st-sync-active[data-st-sync-theme=linen]{--st-act:#125eca;--st-soft:#e4edff;--st-card:#fffefa;--st-muted:#546377}
+body.st-sync-active[data-st-sync-theme=ocean]{--st-act:#0967aa;--st-soft:#daecff;--st-card:#fafdff;--st-muted:#4a6a84}
+body.st-sync-active[data-st-sync-theme=night]{--st-act:#1773b0;--st-soft:#1c425f;--st-card:#172a3e;--st-muted:#b0c6dd}
+/* Match only the workbench frame and its companion pane. Respect other notes and vaults. */
+body.st-sync-active .titlebar-button-container.mod-right{background:var(--st-side)!important;color:var(--st-label)}
+body.st-sync-active :is(.titlebar-button,.workspace-tab-header-container .clickable-icon):not(:hover){color:var(--st-label)}
+body.st-sync-active :is(.st-sync-confirm,.mod-right-split .workspace-leaf:has(>.workspace-leaf-content[data-type^="copilot"])){
+  --background-primary:var(--st-surface);--background-primary-alt:var(--st-card);
+  --background-secondary:var(--st-side);--background-secondary-alt:var(--st-card);
+  --background-modifier-border:var(--st-line);--background-modifier-hover:var(--st-soft);
+  --interactive-normal:var(--st-card);--interactive-hover:var(--st-soft);--interactive-accent:var(--st-act);
+  --text-normal:var(--st-label);--text-muted:var(--st-muted);--text-faint:var(--st-muted);
+  --text-accent:var(--st-act);--color-accent:var(--st-act);--text-on-accent:white;
+  --input-radius:8px;--modal-background:var(--st-card);color:var(--st-label);background:var(--st-surface);
+}
+body.st-sync-active[data-st-sync-theme=night] .mod-right-split .workspace-leaf-content[data-type^="copilot"]{
+  --text-accent:#82caff;--color-accent:#82caff;color-scheme:dark;
+}
+body.st-sync-active .st-sync-confirm .modal-title{color:var(--st-label)}
+body.st-sync-active :is(.st-sync-launch,.st-sync-confirm) .mod-cta{background:var(--st-act)}
+.st-sync-launch a:focus-visible,.st-sync-launch button:focus-visible{outline:3px solid #67a8da}

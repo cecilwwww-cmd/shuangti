@@ -1,0 +1,10 @@
+{
+  "id": "shuangti-sync",
+  "name": "双提工作台",
+  "version": "2.1.0-beta.1",
+  "minAppVersion": "1.11.4",
+  "description": "按课程协作的教师工作台与独立主控台。支持个人待办、任务、教学档案和实时消息。",
+  "author": "Shuangti Contributors",
+  "authorUrl": "https://github.com/cecilwwww-cmd/shuangti",
+  "isDesktopOnly": true
+}

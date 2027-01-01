@@ -99,7 +99,25 @@
   let scrollPending = false
   function setPhotoSource(image) {
     const {day,night} = image.dataset
-    image.src = root.dataset.theme==='dark' && night ? night : day
+    const next = root.dataset.theme==='dark' && night ? night : day
+    const previous = image.getAttribute('src')
+    if (previous===next) return
+    // 网络慢时浏览器会继续绘制旧图。先遮住它，保留原来的宽高和滚动位置。
+    const picture = image.closest('picture')
+    if (picture && previous) {
+      picture.setAttribute('aria-busy','true')
+      const ready = () => {
+        if (image.currentSrc===image.src && image.complete && image.naturalWidth) {
+          picture.removeAttribute('aria-busy')
+          image.onload = null
+        }
+      }
+      image.onload = ready
+      image.src = next
+      // 连续切回缓存中的图时，有些浏览器不会再触发 load。
+      if (image.decode) image.decode().then(ready,()=>{})
+      else ready()
+    } else image.src = next
   }
   function theme() {
     const dark = root.dataset.theme === 'dark'

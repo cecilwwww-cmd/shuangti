@@ -134,6 +134,15 @@ figure { text-align:center; margin-top:24px }
 figure figcaption { text-align:center; margin-top:9px; font-size:.855rem; line-height:1.6; color:var(--muted) }
 .photo { display:block; position:relative; cursor:zoom-in; border-radius:13px; border:1px solid var(--line); width:100%; overflow:hidden }
 .photo picture { display:block }
+@media screen {
+  .photo picture[aria-busy=true] { background:var(--rail) }
+  .photo picture[aria-busy=true] img { visibility:hidden }
+  .photo picture[aria-busy=true]::after {
+    content:"正在载入预览…"; position:absolute; inset:0; display:grid; place-items:center;
+    color:var(--muted); font-size:14px; line-height:1.5; opacity:0; animation:show-preview-status 0s .25s forwards;
+  }
+}
+@keyframes show-preview-status { to { opacity:1 } }
 .photo .ic { position:absolute; right:11px; bottom:11px; padding:6px; width:30px; height:30px; background:var(--paper); border-radius:6px; color:var(--brand); opacity:.8; transition:opacity .18s ease-out }
 .photo:hover .ic { opacity:1 }
 article section { margin-top:35px }

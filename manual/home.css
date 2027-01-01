@@ -1,0 +1,124 @@
+/* 官网沿用手册的纸色、字体和导航。 */
+:root { --home-max: 1240px }
+.identity { background:transparent; border:0; padding-left:0 }
+.header-body { padding-inline:0 }
+.head-inner { width:min(calc(100% - 96px),var(--home-max)); grid-template-columns:205px 1fr; max-width:none }
+#top .tools { margin-left:0 }
+.layout::before, .head-inner::before { display:none }
+.layout { margin:auto; display:block; width:min(calc(100% - 96px),var(--home-max)); padding-right:0 }
+#reading { width:100%; max-width:none; margin:0; padding:0 }
+#sidebar { display:none }
+.welcome { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); align-items:center; gap:60px; padding:82px 0 72px }
+.welcome.no-photo { display:block; padding-block:82px }
+.no-photo .copy { max-width:43rem }
+.no-photo h1 br { display:none }
+.welcome h1 { font-size:3.44rem; line-height:1.18; font-weight:740; letter-spacing:-.035em; text-wrap:balance }
+.copy p { color:var(--muted); font-size:1.1025rem; margin-block:22px 0; line-height:1.88; max-width:27em; text-wrap:pretty }
+p.platform { color:var(--muted); font-size:.885rem; margin-top:17px }
+.hero-links { display:flex; flex-wrap:wrap; gap:10px; margin-top:30px }
+.hero-links a { display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:9px; font-size:.95rem; font-weight:620; background:var(--soft); color:var(--body); text-decoration:none }
+.hero-links a:hover { color:var(--brand); background:var(--active) }
+.hero-links .primary-link { background:var(--action); color:white }
+.hero-links .primary-link:hover { background:var(--action-hover); color:white }
+.hero-photo { margin:0 }
+.hero-photo .photo { border:0; background:none; box-shadow:0 12px 35px rgba(90,76,48,.14) }
+.hero-photo .ic { width:26px; height:26px }
+.course-flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:31px 0 34px; margin-bottom:70px; border-block:1px solid var(--line); counter-reset:step }
+.course-flow div { padding:0 28px; display:flex; flex-direction:column; gap:10px }
+.course-flow div:first-child { padding-left:0 }
+.course-flow div:last-child { padding-right:0 }
+.course-flow div+div { border-left:1px solid var(--line) }
+.course-flow h2 { font-size:1.115rem; font-weight:680; line-height:1.55; display:flex; gap:10px; align-items:baseline }
+.course-flow h2::before { counter-increment:step; content:counter(step,decimal-leading-zero); color:var(--brand); font-size:.84em; font-variant-numeric:tabular-nums }
+.course-flow p, .getting-started p { color:var(--muted); font-size:.952rem; line-height:1.85; text-wrap:pretty }
+.course-flow a, .getting-started a { display:inline-flex; align-items:center; gap:6px; align-self:start; justify-self:start; width:fit-content; line-height:1.5; font-size:.926rem; margin-top:auto; text-decoration:none; padding-top:6px; white-space:nowrap }
+.course-flow a:hover, .getting-started a:hover, footer a:hover { text-decoration:underline }
+.preview-head { display:flex; align-items:center; gap:16px; justify-content:space-between; flex-wrap:wrap; margin-bottom:21px }
+.preview-head h2, .getting-started h2 { font-size:1.7rem; font-weight:710 }
+.preview-tabs { display:flex; align-items:center; gap:19px; flex-wrap:wrap; color:var(--muted); font-size:.95rem }
+.preview-tabs button { position:relative; padding:8px 0 }
+.preview-tabs button:hover, .preview-tabs button[aria-pressed=true] { color:var(--brand) }
+.preview-tabs button[aria-pressed=true]::after { position:absolute; bottom:0; left:0; height:2px; width:100%; background:var(--brand); content:'' }
+#active-image figure { margin:0 }
+#active-image .photo { background:var(--rail) }
+#active-image figcaption { margin-top:14px; text-wrap:pretty; font-size:.93rem }
+.getting-started { margin:76px 0 56px; padding-top:44px; display:flex; align-items:center; justify-content:space-between; gap:35px; border-top:1px solid var(--line) }
+.getting-started div { margin-right:auto; max-width:40rem }
+.getting-started p { font-size:1rem; margin-top:12px }
+.getting-started a { align-self:center; font-weight:600; margin-top:0; padding-top:0 }
+footer { display:flex; align-items:center; font-size:.875rem; color:var(--muted); gap:20px; padding:30px 0; border-top:1px solid var(--line); flex-wrap:wrap }
+footer a { text-decoration:none; color:var(--muted) }
+footer span { margin-right:auto }
+@media (max-width:1200px) {
+  .head-inner, .layout { width:calc(100% - 80px) }
+  .head-inner { grid-template-columns:184px 1fr }
+  .welcome { gap:32px; padding:60px 0 54px }
+  .welcome h1 { font-size:3rem }
+  .course-flow div { padding-inline:19px }
+  .course-flow { margin-bottom:53px }
+  .hero-links a { padding:10px 15px }
+  .copy p { font-size:1rem }
+  .copy .platform { font-size:.85rem }
+}
+@media (max-width:960px) {
+  .head-inner, .layout { width:calc(100% - 60px) }
+  .course-flow { grid-template-columns:1fr 1fr; row-gap:32px }
+  .course-flow div:nth-child(odd) { padding-left:0; padding-right:25px; border-left:none }
+  .course-flow div:nth-child(even) { padding-right:0; padding-left:25px }
+  .welcome { grid-template-columns: .95fr 1.05fr; padding:41px 0; gap:19px }
+  .welcome h1 { font-size:2.6rem }
+  .hero-links { margin-top:18px; gap:5px }
+  .hero-links a { padding:9px 11px; font-size:.9rem }
+  .copy p { margin-top:14px }
+  .preview-tabs { gap:12px; font-size:.89rem }
+}
+@media (max-width:860px) {
+  .head-inner { width:100%; padding-inline:12px }
+  #sidebar { display:block }
+  .getting-started { flex-wrap:wrap; column-gap:26px; row-gap:17px }
+  .getting-started div { width:100%; flex-basis:100% }
+  .getting-started a:last-child { margin-right:auto }
+}
+@media (max-width:760px) {
+  .head-inner { padding-left:8px }
+  .welcome { display:block; padding:40px 0 39px }
+  .welcome h1 { font-size:2.33rem; line-height:1.3 }
+  .welcome h1 br { display:none }
+  .hero-photo { margin-top:32px }
+  .hero-links { gap:10px; margin-top:22px }
+  .hero-links a { padding:10px 18px }
+  .preview-head { gap:12px }
+  .preview-tabs { row-gap:2px }
+}
+@media (max-width:560px) {
+  .layout { width:calc(100% - 40px) }
+  .welcome h1 { font-size:2.05rem; letter-spacing:-.03em }
+  .hero-links { gap:6px }
+  .hero-links a { padding:9px 13px; font-size:.9rem }
+  .hero-links .primary-link { gap:5px }
+  .course-flow { display:block; padding:0; margin-bottom:42px }
+  .course-flow div:nth-child(n) { padding:22px 0; border-left:0; gap:6px }
+  .course-flow div+div { border-top:1px solid var(--line) }
+  .preview-tabs { justify-content:space-between; gap:5px 16px; flex-wrap:nowrap; overflow-x:auto; max-width:100%; text-wrap:nowrap }
+  .preview-head h2, .getting-started h2 { font-size:1.45rem }
+  .preview-head { margin-bottom:16px }
+  .getting-started { margin-block:41px 30px; padding-top:28px }
+  footer { gap:7px 22px; padding-block:25px }
+  footer span { width:100% }
+}
+@media (max-width:365px) {
+  .layout { width:calc(100% - 32px) }
+  .welcome h1 { font-size:1.88rem }
+  .hero-links a { padding:9px; font-size:.865rem }
+  .primary-link .ic { display:none }
+}
+@media print {
+  .welcome h1 { font-size:2rem }
+  .hero-links, .preview-tabs, .header-body, .getting-started a, footer { display:none }
+  .welcome { display:block; padding-block:0 }
+  .welcome h1 br { display:none }
+  .hero-photo .photo { box-shadow:none }
+  .course-flow { display:grid; grid-template-columns:1fr 1fr; break-inside:avoid; padding-block:22px; margin:24px 0; row-gap:20px }
+  .course-flow div:nth-child(n) { padding:0 8px; border:0 }
+  #showroom { break-before:page }
+}

@@ -1,0 +1,295 @@
+'use strict'
+// 可选的离线浏览器验收和 PDF 输出。依赖 Playwright 和本机 Chromium/Edge。
+// node tests/manual-browser.cjs manual [--pdf 手册.pdf] [--shots 本机截图目录]
+const { chromium } = require('playwright')
+const { parseArgs } = require('node:util')
+const assert = require('node:assert/strict')
+const path = require('node:path')
+const fs = require('node:fs')
+const { pathToFileURL } = require('node:url')
+const { positionals, values } = parseArgs({
+  allowPositionals:true,
+  options:{pdf:{type:'string'},shots:{type:'string'},'require-images':{type:'boolean'},'pdf-only':{type:'boolean'}}
+})
+const target = path.resolve(positionals[0] || 'manual')
+const browserPath = [
+  process.env.ST_BROWSER,
+  'C:/Program Files (x86)/Microsoft/Edge/Application/msedge.exe',
+  'C:/Program Files/Google/Chrome/Application/chrome.exe',
+  '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
+  '/usr/bin/chromium', '/usr/bin/google-chrome'
+].find(v=>v && fs.existsSync(v))
+const pageUrl = rel => new URL(rel,pathToFileURL(path.join(target,'index.html'))).href
+const website = fs.readFileSync(path.join(target,'index.html'),'utf8').includes('data-start="home"')
+const front = website ? 'index.html' : 'home.html'
+const guide = website ? 'guide.html' : 'index.html'
+const imageKeys = [...fs.readFileSync(path.join(target,'guide.js'),'utf8').matchAll(/\bimg\('([\w-]+)'/g)].map(m=>m[1])
+const expectedImages = imageKeys.length
+const nights = new Set(imageKeys.filter(key=>fs.existsSync(path.join(target,'images',key+'-night.png'))))
+assert(expectedImages>=10)
+const issues = []
+const stats = []
+const browserArgs = {headless:true, executablePath:browserPath, args:['--disable-extensions','--disable-background-networking']}
+const vp = (width,height=900)=>({width,height})
+const errors = (page, websiteOnly=false) => {
+  page.on('pageerror', e=>issues.push(e.message))
+  page.on('requestfailed', req=>issues.push('找不到文件 '+req.url()))
+  page.on('request',req=>{
+    if (websiteOnly && req.url().startsWith('https://manual.invalid/shuangti/')) return
+    if (/^https?:/.test(req.url())) issues.push('意外网络请求 '+req.url())
+  })
+  page.setDefaultTimeout(7000)
+}
+async function picture(page,name) {
+  if (!values.shots) return
+  fs.mkdirSync(values.shots,{recursive:true})
+  await page.screenshot({path:path.join(values.shots,name+'.png'),animations:'disabled'})
+}
+async function ensureFits(page,label) {
+  const extra = await page.evaluate(()=>{
+    const root=document.documentElement
+    const over=[...document.querySelectorAll('.table-wrap, .course-flow, .head-inner, .hero-links, .packages li, .viewer-head')].filter(n=>n.scrollWidth-n.clientWidth>1).map(n=>n.className)
+    return {page:Math.max(0,root.scrollWidth-root.clientWidth),over}
+  })
+  if(extra.page>1||extra.over.length) issues.push('水平溢出 '+label+' '+JSON.stringify(extra))
+}
+async function remaining(page) {
+  await page.evaluate(async()=>{
+    await document.fonts.ready
+    await Promise.all([...document.images].map(img=>img.decode().catch(()=>{})))
+  })
+}
+async function checkPhoto(page,selector,key,dark=false) {
+  const file = '/images/'+key+(dark && nights.has(key)?'-night':'')+'.png'
+  await page.waitForFunction(({selector,file})=>{
+    const img = document.querySelector(selector)
+    return img?.complete && img.naturalWidth>0 && img.currentSrc.endsWith(file)
+  },{selector,file}).catch(error=>{
+    throw Error(selector+' 未加载预期截图 '+file+'，'+error.message)
+  })
+  assert.equal(await page.locator(selector).evaluate(img=>getComputedStyle(img).filter),'none',file)
+}
+async function run(browser) {
+  const page=await browser.newPage({locale:'zh-CN',viewport:vp(1440),offline:true})
+  errors(page)
+  await page.goto(pageUrl(guide+'?theme=dark'))
+  assert.equal(await page.locator('html').getAttribute('data-theme'),'dark')
+  await page.goto(pageUrl(guide+'?theme=light'))
+  assert.notEqual(await page.locator('html').getAttribute('data-theme'),'dark')
+  await page.goto(pageUrl(front))
+  await remaining(page)
+  assert((await page.title()).includes('小黑板归档'))
+  await picture(page,'home')
+  await ensureFits(page,'首页')
+  const available=await page.evaluate(()=>Object.keys(window.ST_MANUAL.images))
+  if(values['require-images']) assert.equal(available.length,expectedImages)
+  if(available.includes('home')) {
+    await checkPhoto(page,'.hero-photo img','home')
+    await page.locator('.hero-photo .photo').click()
+    await checkPhoto(page,'#viewer img','home')
+    await page.locator('#grow').click()
+    assert.equal(await page.locator('#zoom-level').innerText(),'150%')
+    await page.keyboard.press('Escape')
+    await page.locator('#theme').click()
+    await checkPhoto(page,'.hero-photo img','home',true)
+    await page.locator('.hero-photo .photo').click()
+    await checkPhoto(page,'#viewer img','home',true)
+    await page.keyboard.press('Escape')
+    if (available.includes('admin')) {
+      await page.locator('.preview-tabs button').last().click()
+      await checkPhoto(page,'#active-image img','admin',true)
+    }
+    await page.locator('#theme').click()
+    await checkPhoto(page,'.hero-photo img','home')
+    if (available.includes('admin')) await checkPhoto(page,'#active-image img','admin')
+  }
+  await page.locator('.hero-links a.primary-link').click()
+  await page.waitForURL(pageUrl('download.html'))
+  assert.equal(await page.locator('#reading h1').innerText(),'下载与安装')
+  assert.equal(await page.locator('#control-files').getAttribute('open'),null)
+  await picture(page,'install')
+  await page.locator('#control-files summary').click()
+  const urls=await page.locator('.packages a').evaluateAll(nodes=>nodes.map(n=>n.href))
+  assert.equal(urls.length,6)
+  if (website || await page.evaluate(()=>!!window.ST_MANUAL.version)) {
+    assert.equal(new Set(urls).size,6)
+    assert(urls.every(u=>u.endsWith('.zip')))
+    for(const link of urls) {
+      if(link.startsWith('file:')) assert(fs.existsSync(new URL(link)),link)
+      else assert(link.startsWith('https://github.com/cecilwwww-cmd/shuangti/releases/download/'))
+    }
+  }
+  await page.locator('a[data-top="intro"]').click()
+  await page.waitForURL(pageUrl(guide+'#intro'))
+  await remaining(page)
+  await picture(page,'intro')
+  await page.keyboard.press('Control+k')
+  await page.locator('#query').fill('换学期')
+  assert.equal(await page.locator('#hits [aria-selected="true"]').getAttribute('href'),'#term/history')
+  await picture(page,'search')
+  await page.keyboard.press('Enter')
+  await page.waitForURL(pageUrl(guide+'#term/history'))
+  assert.equal(await page.locator('#reading h1').innerText(),'学期与历史档案')
+  await remaining(page)
+  const position = await page.evaluate(()=>scrollY)
+  const checkChapter = async () => {
+    assert.equal(page.url(),pageUrl(guide+'#term/history'))
+    assert.equal(await page.locator('html').getAttribute('data-theme'),'dark')
+    if (available.includes('terms')) await checkPhoto(page,'#term figure img','terms',true)
+    assert(Math.abs(await page.evaluate(()=>scrollY)-position)<=2,'切换或刷新后章节位置改变')
+  }
+  await page.locator('#theme').click()
+  await checkChapter()
+  await page.reload()
+  await remaining(page)
+  await checkChapter()
+  await picture(page,'night')
+  if (available.includes('terms')) {
+    await page.emulateMedia({media:'print'})
+    await checkPhoto(page,'#term figure img','terms')
+    await page.emulateMedia({media:'screen'})
+    await checkPhoto(page,'#term figure img','terms',true)
+  }
+  await page.locator('#theme').click()
+  await page.locator('#open-search').click()
+  await page.locator('#query').fill('<not-a-result>')
+  assert.equal(await page.locator('#hits a').count(),0)
+  await page.keyboard.press('Escape')
+  const keys=await page.evaluate(()=>window.ST_GUIDE.map(x=>x.slug))
+  const widths=[320,390,768,861,1060,1081,1280,1440,1920]
+  const checked = new Set()
+  for(const width of widths) {
+    await page.setViewportSize(vp(width,width<850?820:900))
+    await page.goto(pageUrl(front))
+    await ensureFits(page,width+' 首页')
+    if(width===390)await picture(page,'phone-home')
+    await page.goto(pageUrl(guide))
+    if(width===1440) await page.locator('#theme').click()
+    for(const slug of keys) {
+      await page.evaluate(key=>location.hash=key,slug)
+      await page.locator('article[id="'+slug+'"]').waitFor()
+      await ensureFits(page,width+' '+slug)
+      if(width===1440) {
+        const ids=await page.locator('article figure[data-image]').evaluateAll(figs=>figs.map(fig=>fig.dataset.image))
+        for (const key of ids) {
+          await checkPhoto(page,'article figure[data-image="'+key+'"] img',key,true)
+          checked.add(key)
+        }
+      }
+      if(width===390&&slug==='term')await picture(page,'phone-term')
+      if(width===390&&slug==='install')await picture(page,'phone-download')
+    }
+    if(width===1440) await page.locator('#theme').click()
+  }
+  assert.deepEqual(checked,new Set(available))
+  stats.push('核对 '+checked.size+' 处截图，其中 '+nights.size+' 处提供深色版')
+  await page.setViewportSize(vp(390,844))
+  await page.goto(pageUrl(guide))
+  await page.locator('#sections').click()
+  assert.equal(await page.locator('#sections').getAttribute('aria-expanded'),'true')
+  await page.locator('#sidebar a[data-page="task"]').click()
+  await page.locator('article#task').waitFor()
+  assert.equal(await page.locator('#sections').getAttribute('aria-expanded'),'false')
+  await page.close()
+  stats.push('首页、下载、手册、搜索、深浅色、手机导航与 '+keys.length+' 个章节，'+widths.length+' 种宽度')
+  // 仅模拟浏览器报告的系统与芯片信息，不代表 macOS 或安装包实机验收。
+  for (const [platform,architecture,bitness,expected] of [
+    ['Windows','x86','64',['windows-x64']],['macOS','arm','64',['macos-arm64']],
+    ['macOS','x86','64',['macos-x64']],['macOS','','',['macos-arm64','macos-x64']],
+    ['Windows','arm','64',[]],['Windows','x86','32',[]]
+  ]) {
+    const osPage = await browser.newPage({locale:'zh-CN',viewport:vp(1081),offline:true})
+    errors(osPage)
+    await osPage.addInitScript(({platform,architecture,bitness})=>{
+      Object.defineProperty(navigator,'userAgentData',{configurable:true,value:{
+        platform, getHighEntropyValues:async()=>({architecture,bitness})
+      }})
+    },{platform,architecture,bitness})
+    await osPage.goto(pageUrl('download.html'))
+    const rows=await osPage.locator('article .packages').first().locator('li.this-device').evaluateAll(items=>items.map(e=>e.dataset.device))
+    assert.deepEqual(rows,expected,platform+' '+architecture+' '+bitness)
+    await ensureFits(osPage,platform+' '+architecture+' '+bitness)
+    await osPage.close()
+  }
+  stats.push('六种浏览器平台信息模拟通过')
+  // 使用模拟子路径验证 Pages 和 Web 服务器上的相对链接，不访问公网。
+  const http = await browser.newPage({locale:'zh-CN',viewport:vp(1380)})
+  errors(http,true)
+  const base='https://manual.invalid/shuangti/'
+  await http.route('**/*', async route=>{
+    const url=route.request().url()
+    if(!url.startsWith(base))return route.abort()
+    const pathOnly=decodeURIComponent(new URL(url).pathname.slice('/shuangti/'.length))
+    const file=path.resolve(target,pathOnly ||'index.html')
+    // 模拟站点仅漏传夜间图，原图仍可点击放大。
+    if(pathOnly==='images/missing-night.png')return route.fulfill({status:404,contentType:'image/png',body:''})
+    if(pathOnly==='release.js' && available.includes('home'))return route.fulfill({
+      contentType:'text/javascript',body:fs.readFileSync(file,'utf8')+'\nwindow.ST_MANUAL.images.home.night="images/missing-night.png";'
+    })
+    if(!file.startsWith(target+path.sep)||!fs.existsSync(file)||!fs.statSync(file).isFile())return route.abort()
+    return route.fulfill({path:file})
+  })
+  await http.goto(base+(website?'':front))
+  if(available.includes('home')) {
+    const missing=http.waitForResponse(base+'images/missing-night.png')
+    await http.locator('#theme').click()
+    assert.equal((await missing).status(),404)
+    await checkPhoto(http,'.hero-photo img','home')
+    await http.locator('.hero-photo .photo').click()
+    await checkPhoto(http,'#viewer img','home')
+    await http.keyboard.press('Escape')
+    await http.locator('#theme').click()
+  }
+  await http.locator('.hero-links a').nth(1).click()
+  await http.waitForURL(base+guide+'#start')
+  assert.equal(await http.locator('article h1').innerText(),'登录与激活')
+  await http.locator('[data-top="install"]').click()
+  await http.waitForURL(base+'download.html')
+  await http.locator('.brand').click()
+  await http.waitForURL(base+front)
+  await http.locator('#open-search').click()
+  await http.locator('#query').fill('邀请码')
+  await http.locator('#hits a').first().click()
+  await http.locator('article h1').waitFor()
+  await http.close()
+  stats.push('子路径离线加载通过')
+}
+async function printPDF(browser, file) {
+  const pdf=await browser.newPage({locale:'zh-CN',viewport:vp(665,994),offline:true})
+  errors(pdf)
+  await pdf.addInitScript(()=>localStorage.setItem('shuangti-guide-theme','dark'))
+  await pdf.emulateMedia({media:'print'})
+  await pdf.goto(pageUrl(guide+'?print=all'))
+  await remaining(pdf)
+  const heights=await pdf.evaluate(()=>[...document.querySelectorAll('.cover, article')].map(node=>({
+    id:node.id||'cover',h:node.offsetHeight
+  })))
+  assert(heights.length>=19)
+  assert.notEqual(await pdf.locator('html').getAttribute('data-theme'),'dark')
+  assert.equal(await pdf.evaluate(()=>localStorage.getItem('shuangti-guide-theme')),'dark')
+  for(const key of await pdf.evaluate(()=>Object.keys(window.ST_MANUAL.images))) {
+    await checkPhoto(pdf,'figure[data-image="'+key+'"] img',key)
+  }
+  if(values['require-images'])assert.equal(await pdf.locator('figure img').count(),expectedImages)
+  const tall = heights.filter(e=>e.h>990)
+  if(tall.length) console.warn('检查打印分页',tall)
+  if(file) {
+    fs.mkdirSync(path.dirname(path.resolve(file)),{recursive:true})
+    await pdf.pdf({
+      path:file,format:'A4',printBackground:true,preferCSSPageSize:true,
+      outline:true,tagged:true,displayHeaderFooter:true,headerTemplate:'<span></span>',
+      footerTemplate:'<div style="font:10px system-ui,sans-serif;color:#55647b;width:100%;text-align:center"><span class="pageNumber"></span> / <span class="totalPages"></span></div>'
+    })
+  }
+  stats.push('整册 '+(heights.length-1)+' 个章节及封面，最长 '+Math.max(...heights.map(i=>i.h))+'px')
+  await pdf.close()
+}
+;(async()=> {
+  const browser=await chromium.launch(browserArgs)
+  try {
+    if(!values['pdf-only'])await run(browser)
+    await printPDF(browser,values.pdf)
+    assert.deepEqual(issues,[])
+    console.log(stats.join('\n'))
+  } finally {await browser.close()}
+})().catch(error=>{console.error(error.message.slice(0,1400));process.exitCode=1})

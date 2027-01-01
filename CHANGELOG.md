@@ -1,3 +1,23 @@
+# 双提同步试用版 v2.1.0-beta.2
+
+[选择设备下载](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线说明书](https://cecilwwww-cmd.github.io/shuangti/guide/) · [更新日志](https://cecilwwww-cmd.github.io/shuangti/guide/#changelog) · [PDF 说明书](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.0-beta.2/shuangti-manual-v2.1.0-beta.2.pdf)
+
+- 联席和主讲的教师端默认检查新版本。发布新板块和功能后，点提醒里的「更新」，工作台会自行下载、校验、安装和重新载入。重新登录即可。
+- 更新保留原仓库、个人设置、Copilot 和教学数据。本机旧数据库首次打开前会建立升级快照。
+- 官网沿用米色和蓝色，新增可筛选的更新日志、实景放大和复制下载页链接。手册支持离线搜索与整册打印。
+
+## 从旧版升级
+
+**已安装同步试用版 beta.1**　第一次请先完全关闭原仓库，将新教师端 ZIP 解压到另一个文件夹。用 Obsidian 打开新版，在选择身份页点「软件更新 → 升级旧仓库」，选择原来的教师端文件夹。完成后继续打开原仓库。以后的常规版本更新直接点「更新」即可。
+
+**仍在使用直连 2.0**　请保留原件。旧版直连和同步试用版的数据格式不同，不能直接覆盖。
+
+## 首次使用
+
+联席和主讲下载名称含 `teacher` 的 ZIP。Windows 请选择 x64，Mac 按设备选 Apple 芯片或 Intel。完整解压，用 Obsidian 桌面版 1.11.4 及以上打开仓库。`.stupdate` 是给已安装的教师端自动读取的程序，用户无需手动下载。
+
+官网仅提供软件和说明。跨电脑同步需连接同一机构的 HTTPS 服务。管理员应单独备份和升级服务。升级前请保存工作。Windows 教师端通过 Obsidian 实机验证，Mac 已检查安装包和处理器架构，仍待 Mac 实机验证。
+
 # 双提同步试用版 v2.1.0-beta.1
 
 [选择设备下载](https://cecilwwww-cmd.github.io/shuangti/download.html) · [在线说明书](https://cecilwwww-cmd.github.io/shuangti/guide.html) · [PDF 说明书](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.0-beta.1/shuangti-manual-v2.1.0-beta.1.pdf)

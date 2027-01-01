@@ -42,7 +42,7 @@
       section('download','选择电脑系统',
         '<div data-download></div>' +
         p('Mac 打开苹果菜单的「关于本机」。看到 Apple M 系列芯片就选 Apple 芯片版，看到 Intel 处理器就选 Intel 版。Mac 版尚未实机验证。若系统阻止运行，请先联系管理员核对来源。') +
-        p('如果机构已经发了压缩包，可直接【解压并打开|install/extract】。准备升级的老师请先看【更新步骤|update】。'),
+        p('首次使用可直接【解压并打开|install/extract】。已安装旧版的老师请先看【更新步骤|update】，不要解压覆盖原来的仓库。'),
         '安装包 Windows 电脑 Win11 Win10 苹果 Mac M1 M2 M3 M4 x64 arm64 macOS'),
       section('extract','解压双提教师端',
         list('<strong>Windows</strong>　右键 ZIP，选择「全部解压」。','<strong>macOS</strong>　双击 ZIP 解压。请保留解压出的整个文件夹。') +
@@ -192,14 +192,14 @@
     p('从工作台左下角的齿轮打开设置，可以切换外观和学期，也可以管理密码和提醒。'),
     [
       section('appearance','切换工作台外观',
-        p('点左下角齿轮，在「外观」中选择米色、海蓝或夜间。首次打开默认米色。切换外观不会改变学生分工、课程或讲评。') +
+        p('点左下角齿轮，在「外观」中选择米色、海蓝或夜间。首次打开默认使用米色背景和蓝色按钮。切换外观不会改变学生分工、课程或讲评。') +
         p('手册右上角的月亮和太阳会同时切换页面与示意图的明暗。工作台会单独记住你的选择。'),
         '皮肤 米色 海蓝 配色 主题 夜间模式 浅色 深色'),
       section('security','修改密码或退出',
         steps('进入「修改密码」，输入当前密码和两遍新密码，点「保存密码」。','在其他已登录的设备上，用新密码重新登录。','公用电脑上结束使用时点「退出登录」，不要只关掉窗口。') +
         p('忘记旧密码请让管理员【重发邀请码|people/reset】，然后在登录页点「首次使用或重置密码」。')),
       section('others','其他常见设置',
-        p('【课程与历史档案|term/history】用于查往期记录。【桌面消息提醒|inbox/message】用于接收新的任务和通知。【连接机构|start/connect】用于进入正式工作台。'))
+        p('【课程与历史档案|term/history】用于查往期记录。【桌面消息提醒|inbox/message】用于接收新的任务和通知。【连接机构|start/connect】用于进入正式工作台。【软件更新|update】可查看新版本并保留原仓库升级。'))
     ])
   chapter(shared,'inbox','消息与资料链接',
     p('消息用来告知变化，任务用来跟进结果，常用的飞书文档和网址则放在侧栏。'),
@@ -316,23 +316,125 @@
         p('已激活账号使用快照当时的密码重新登录。原有会话及未用邀请码失效。重新核实停用人员与分工，补发必要的邀请码，确认后再让老师连接。') +
         p('如果只想查询上一个学期，无需还原数据库，直接【查看历史档案|term/history】。'))
     ], '备份快照 恢复数据库 还原档案 找回')
-  chapter(help,'update','更新与备份',
-    p('先看发布说明，确认机构服务和教师端的版本相互兼容。正式资料保存在机构服务中。请勿把带数据的旧仓库发给其他老师。'),
+  chapter(help,'update','软件更新',
+    p('联席和主讲使用同一个教师端。先保存工作，再根据当前版本升级。完整变化见【更新日志|changelog】。'),
     [
-      section('changes','这一版改了什么',
-        p('联席和主讲共用教师端，首次使用由机构分配账号。学生分工、档案、任务与消息按权限同步。切换学期可回看历史，设置里可以切换米色、海蓝和夜间。') +
-        p('本版开放高中物理，本机可先体验。跨电脑协作还需【部署机构服务|deploy】。')),
-      section('teacher','教师端更新',
-        steps('先确认重要的修改已保存，记下机构地址和个人账号。保留旧版文件夹。','在设置里点「查看新版本」。也可以在 Obsidian 的双提插件设置里开启更新提醒。下载对应系统的安装包，在新位置完整解压，按【打开仓库的步骤|install/open】进入新版。','重新连接同一个机构服务，检查学期、学生和最近一条记录，确认后再继续使用。') +
-        p('直连 2.0 的个人工作库请单独保留。本版不会自动导入旧库里的本地笔记、图片或账号设置。迁移前请与机构管理员确认范围。'),
-        '升级 更新包 旧版本 旧版迁移 新版本'),
-      section('backup','管理员先备份再更新',
-        p('请机构技术人员留存当前程序版本，备份完整机构数据，核对数据库和附件能否一同恢复。备份要放在权限受控的独立位置。不要只复制安装 ZIP。') +
-        p('升级前通知老师暂停写入，按对应版本的部署说明更新。按【留存与恢复快照|restore】在独立环境做恢复验证，再逐项核对登录、名单、原图读取、任务与消息。遇到不一致时先停止新写入。'),
+      section('changes','怎样收到提醒',
+        p('从 v2.1.0-beta.2 起，教师端默认开启更新提醒。联网启动时检查一次，之后每隔 6 小时检查一次，断网后会重试。检查只读取公开版本信息，不上传教学资料。') +
+        p('新功能、新板块和问题修复都会随版本一起通知，提醒最多显示 6 条。在设置里关闭提醒后，仍可主动检查。'),
+        '自动更新 新功能 通知 检查更新'),
+      section('teacher','从工作台更新教师端',
+        steps('保存手头的工作，直接点提醒中的「更新」。也可以从左下角齿轮进入「软件更新」。','等待自动下载、校验和安装。工作台会自行重新载入。','重新登录原来的账号，查看最近的学生记录、原图和待办。') +
+        p('更新只替换双提程序，保留笔记、Copilot 和个人设置。首次升级本机数据库时会先在 <code>.shuangti</code> 下创建备份。正式档案仍由机构保管。'),
+        '升级 更新包 原数据 备份 新版本'),
+      section('first','第一次从 beta.1 升级',
+        p('同步试用版 v2.1.0-beta.1 没收到提醒时，按以下步骤手动升级一次。') +
+        steps('保存并完全关闭旧仓库。按设备【下载教师端|install/download】，解压到<strong>新文件夹</strong>，勿覆盖旧仓库。','用 Obsidian【打开新教师端|install/open】，在选择身份页点「软件更新 → 升级旧仓库」。','选中已关闭的旧教师端文件夹。升级完成后，关闭新仓库，回到原来的仓库继续使用。') +
+        note('直连 2.0 请单独保留','「升级旧仓库」仅适用于同步试用版 v2.1.0-beta.1 及之后的版本。直连 2.0 的笔记和图片需要另行迁移，请勿覆盖。'),
+        '旧版本 旧版迁移 旧仓库 未收到 没有收到 下载 解压'),
+      section('backup','机构服务由管理员更新',
+        p('主控台会提示新版。机构服务需由技术人员另行升级。先核对兼容版本，通知老师暂停写入，保留原程序，备份数据目录并【验证快照|restore】。') +
+        p('升级后先核对登录、名单、原图、任务和消息。遇到不一致时暂停写入，联系负责部署的同事。'),
         '备份数据 恢复数据 数据丢失 备案 历史记录'),
       section('release','从哪里拿新版',
-        p('请使用机构统一发放的安装包或本项目的<a href="https://github.com/cecilwwww-cmd/shuangti/releases" rel="noopener noreferrer" target="_blank">版本发布页</a>。按角色和系统核对文件名。不要把源代码压缩包当成 Obsidian 仓库安装。'))
+        p('请使用机构发放的安装包，或从<a href="https://github.com/cecilwwww-cmd/shuangti/releases" rel="noopener noreferrer" target="_blank">版本发布页</a>按角色和系统下载对应的安装包。不要安装源代码压缩包。'))
     ])
+
+  // 每个版本都有独立锚点。整册和打印保留所有条目，网页阅读时再启用折叠与筛选。
+  const kinds = ['新增','调整','修复']
+  const logText = text => String(text).replace(/[&<>【】]/g, c => '&#'+c.codePointAt(0)+';')
+  const releases = (Array.isArray(window.ST_CHANGELOG) ? window.ST_CHANGELOG : []).filter(r =>
+    r && /^\d+\.\d+\.\d+(?:-[a-zA-Z0-9.-]+)?$/.test(r.version) &&
+    /^\d{4}-\d{2}-\d{2}$/.test(r.date) && Array.isArray(r.items))
+  const filters = '<div class="log-tools"><div class="log-filters" role="group" aria-label="按更新类型筛选">' +
+    ['全部', ...kinds].map(type=>'<button type="button" aria-pressed="'+(type==='全部')+'">'+type+'</button>').join('') +
+    '</div><button class="log-toggle" type="button">全部展开</button></div><p class="log-status" role="status"></p>'
+  const versions = releases.map(({version,date,items},i) => {
+    const id = 'v'+version.replaceAll('.','-')
+    const changes = items.filter(item => item && kinds.includes(item.type) && item.text)
+    const counts = kinds.map(type => {
+      const count = changes.filter(c=>c.type===type).length
+      return count ? '<span data-kind="'+type+'">'+type+' '+count+'</span>' : ''
+    }).join('')
+    const rows = changes.map(({type,text}) =>
+      '<li data-kind="'+type+'"><span>'+type+'</span><span>'+logText(text)+'</span></li>').join('')
+    return section(id, 'v'+version,
+      '<span class="log-meta"><time datetime="'+date+'">'+date+'</time>' +
+      (i===0?'<span class="log-new">最新</span>':'') + '<span class="log-counts">'+counts+'</span></span>' +
+      '<ul class="log-items" id="items-'+id+'">'+rows+'</ul>')
+  })
+  chapter(help,'changelog','更新日志',
+    p('工作台的更新提醒最多列出 6 条变化。这里可以按版本查看完整内容。安装步骤见【软件更新|update】。') +
+    (versions.length ? filters : p('暂时没有本地更新记录，请查看【版本发布页|update/release】。')),
+    versions, '新版 版本记录 更新内容 历史版本 功能变化')
+
+  window.ST_BIND_CHANGELOG = (reading, anchor) => {
+    const log = reading.querySelector('#changelog')
+    if (!log || !versions.length) return
+    const toggler = log.querySelector('.log-toggle')
+    const tabs = [...log.querySelectorAll('.log-filters button')]
+    const rows = [...log.querySelectorAll('section')]
+    const button = row => row.querySelector('h2 button')
+    const open = row => button(row).getAttribute('aria-expanded')==='true'
+    const show = (row,value) => button(row).setAttribute('aria-expanded',String(value))
+    const visible = () => rows.filter(row=>!row.classList.contains('log-skip'))
+    function refresh() {
+      const shown = visible()
+      toggler.disabled = !shown.length
+      toggler.textContent = shown.length && shown.every(open) ? '全部收起' : '全部展开'
+    }
+    function filter(tab) {
+      const choice = tab.textContent
+      tabs.forEach(item=>item.setAttribute('aria-pressed',String(item===tab)))
+      let total = 0
+      for (const row of rows) {
+        let count = 0
+        for (const piece of row.querySelectorAll('[data-kind]')) {
+          const match = choice==='全部' || piece.dataset.kind===choice
+          piece.classList.toggle('log-skip',!match)
+          if (match && piece.tagName==='LI') count++
+        }
+        row.classList.toggle('log-skip',!count)
+        row.classList.remove('log-end')
+        total += count
+      }
+      const shown = visible()
+      shown.at(-1)?.classList.add('log-end')
+      if (choice!=='全部' && total && !shown.some(open)) show(shown[0],true)
+      const status = log.querySelector('.log-status')
+      status.classList.toggle('log-quiet',!!total)
+      status.textContent = total ? shown.length+' 个版本，共 '+total+' 条记录' : '暂时没有「'+choice+'」记录。'
+      refresh()
+    }
+    if (!log.classList.contains('log-live')) {
+      for (const row of rows) {
+        const heading = row.querySelector('h2')
+        const control = document.createElement('button')
+        control.type = 'button'
+        control.textContent = heading.textContent
+        control.setAttribute('aria-controls',row.querySelector('ul').id)
+        control.append(row.querySelector('.log-meta'))
+        heading.replaceChildren(control)
+        show(row,false)
+        control.onclick = () => { show(row,!open(row)); refresh() }
+      }
+      log.classList.add('log-live')
+      for (const tab of tabs) tab.onclick = () => filter(tab)
+      toggler.onclick = () => {
+        const shown = visible()
+        const expand = !shown.every(open)
+        for (const row of shown) show(row,expand)
+        refresh()
+      }
+      filter(tabs[0])
+    }
+    const selected = rows.find(row=>row.id==='changelog/'+anchor)
+    if (selected) {
+      filter(tabs[0])
+      show(selected,true)
+      refresh()
+    }
+  }
   chapter(help,'trouble','常见问题',
     p('先看当前机构、登录身份和学期。下面按你看到的现象逐项排查。'),
     [
@@ -347,6 +449,9 @@
         '没收到消息 同步失败 看不到记录 实时同步'),
       section('edit','能看到档案，为什么不能改',
         p('主讲只读，已封存学期也只读。联席仅能维护本人负责的在读学生。查看【历史档案|term/history】后记得切回当前学期。')),
+      section('upgrade','为什么没收到更新提醒',
+        p('在左下角齿轮打开【软件更新|update】，检查是否已开启提醒、网络是否畅通、当前版本是否已是最新。旧版没有此入口时，请先看【第一次从 beta.1 升级|update/first】。'),
+        '无法更新 收不到更新通知'),
       section('contact','还需要协助',
         p('告诉管理员你使用的系统、版本、身份、学期、操作步骤和提示文字。截图请遮住学生信息、账号、密码和邀请码。不要把真实档案上传到公开问题区。'))
     ],'常见问题 故障 联系帮助')

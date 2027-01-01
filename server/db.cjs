@@ -1,12 +1,11 @@
 'use strict';
 
 const fs = require('node:fs');
-const path = require('node:path');
-const { DatabaseSync, backup } = require('node:sqlite');
-const { now, id, ensure, unchanged } = require('./fields.cjs');
+const { DatabaseSync } = require('node:sqlite');
+const { now, id, ensure } = require('./fields.cjs');
+const { SCHEMA, RELEASE, location, protectUpgrade, listBackups, snapshot, dailyBackup, restore } = require('./backup.cjs');
 const { issueInvite } = require('./auth.cjs');
 
-const SCHEMA = 1;
 const sql = `
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL) STRICT;
 CREATE TABLE IF NOT EXISTS users (
@@ -94,14 +93,15 @@ CREATE TABLE IF NOT EXISTS requests (
 CREATE INDEX IF NOT EXISTS request_ttl ON requests(expires);
 `;
 
-function location(dataDir, demo) {
-  const folder = path.resolve(dataDir, demo ? 'demo' : 'production');
-  return { folder, file: path.join(folder, 'shuangti.sqlite'), backups: path.join(folder, 'backups') };
-}
-
 function open(dataDir, demo) {
   const loc = location(dataDir, demo);
   fs.mkdirSync(loc.folder, { recursive: true, mode: 0o700 });
+  // Lost main files must not look like a first launch or create a new admin
+  // account over an old service's sidecars and recovery points.
+  if (!fs.existsSync(loc.file) || fs.statSync(loc.file).size === 0) {
+    const leftovers = ['-wal','-shm','-journal'].some(suffix => fs.existsSync(loc.file+suffix));
+    ensure(!leftovers && !listBackups(loc).length, '主库缺失但有历史资料，请先核对目录或将快照还原到空目录');
+  }
   const raw = new DatabaseSync(loc.file);
   // Queries are composed only of application constants. Bind all input as parameters.
   const statements = new Map();
@@ -147,25 +147,28 @@ function open(dataDir, demo) {
         raw.exec('COMMIT');
         return result;
       } catch (e) {
-        raw.exec('ROLLBACK');
+        if (raw.isTransaction) raw.exec('ROLLBACK');
         throw e;
       }
     }
   };
   try {
-    const version = db.get('PRAGMA user_version').user_version;
-    ensure(version === 0 || version === SCHEMA, '数据库版本不兼容，请先升级服务');
-    raw.exec(`PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000;
-      PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL;`);
+    raw.exec('PRAGMA trusted_schema=OFF; PRAGMA foreign_keys=ON; PRAGMA busy_timeout=4000; PRAGMA synchronous=FULL;');
     db.transaction(() => {
+      // Hold the writer lock from version detection through the migration commit.
+      protectUpgrade(db);
       raw.exec(sql);
       const mode = demo ? 'demo' : 'production';
       db.run("INSERT OR IGNORE INTO meta VALUES ('mode',?)", mode);
       db.run("INSERT OR IGNORE INTO meta VALUES ('instance',?)", id());
       db.run("INSERT OR IGNORE INTO meta VALUES ('everyone',?)", String(db.version()));
       ensure(db.meta('mode') === mode, '正式库与演示库不能混用');
-      raw.exec('PRAGMA user_version=' + SCHEMA);
+      if (db.meta('release') !== RELEASE || db.get('PRAGMA user_version').user_version !== SCHEMA) {
+        db.run("INSERT INTO meta VALUES('release',?) ON CONFLICT(key) DO UPDATE SET value=excluded.value", RELEASE);
+        raw.exec('PRAGMA user_version=' + SCHEMA);
+      }
     });
+    raw.exec('PRAGMA journal_mode=WAL');
     return db;
   } catch (e) { raw.close(); throw e; }
 }
@@ -193,74 +196,6 @@ function adminInvite(db, force = false, refreshUnclaimed = false) {
     db.audit(user.id, force ? 'admin.reset' : renewal ? 'admin.refresh' : 'admin.init', user.id);
     return { username: user.username, code, expiresAt };
   });
-}
-
-function validateCopy(raw, demo) {
-  raw.exec('PRAGMA trusted_schema=OFF');
-  ensure(raw.prepare('PRAGMA user_version').get().user_version === SCHEMA, '快照版本不支持');
-  const meta = raw.prepare("SELECT value FROM meta WHERE key='mode'").get();
-  ensure(meta?.value === (demo ? 'demo' : 'production'), '正式快照与演示快照不能混用');
-  ensure(raw.prepare('PRAGMA quick_check').get().quick_check === 'ok' &&
-    !raw.prepare('PRAGMA foreign_key_check').get(), '快照数据校验失败');
-}
-
-function scrubCopy(file, demo) {
-  const raw = new DatabaseSync(file);
-  try {
-    validateCopy(raw, demo);
-    // A restored database must not revive old sessions, pending invitations or replay caches.
-    raw.exec('PRAGMA journal_mode=DELETE; PRAGMA secure_delete=ON; DELETE FROM sessions; DELETE FROM invites; DELETE FROM requests;');
-    raw.prepare("UPDATE meta SET value=? WHERE key='instance'").run(id());
-  } finally { raw.close(); }
-}
-
-const format = /^(auto|manual)-\d{17}-[a-zA-Z0-9_-]{20}\.sqlite$/;
-function listBackups(db) {
-  if (!fs.existsSync(db.backups)) return [];
-  return fs.readdirSync(db.backups, { withFileTypes: true })
-    .filter(f => f.isFile() && format.test(f.name)).map(({ name }) => {
-      const stat = fs.statSync(path.join(db.backups, name));
-      return { name, size: stat.size, createdAt: stat.mtime.toISOString() };
-    }).sort((a,b) => b.createdAt.localeCompare(a.createdAt));
-}
-
-function snapshot(db, auto = false) {
-  unchanged(!db.pending, '正在生成快照，请稍候');
-  const name = (auto ? 'auto-' : 'manual-') + now().replace(/\D/g,'') + '-' + id() + '.sqlite';
-  const file = path.join(db.backups, name);
-  fs.mkdirSync(db.backups, { recursive: true, mode: 0o700 });
-  db.pending = backup(db.raw, file + '.part', { rate: 128 }).then(() => {
-    scrubCopy(file + '.part', db.demo);
-    fs.renameSync(file + '.part', file);
-    const all = listBackups(db);
-    if (auto) {
-      // Rotate only files generated here. Manual recovery points are kept.
-      for (const row of all.filter(b => b.name.startsWith('auto-')).slice(14)) {
-        fs.unlinkSync(path.join(db.backups, row.name));
-      }
-    }
-    return all.find(b => b.name === name);
-  }).finally(() => { db.pending = null; });
-  return db.pending;
-}
-
-function dailyBackup(db) {
-  if (db.demo || db.pending) return;
-  if (listBackups(db).some(b => b.name.startsWith('auto-') && b.createdAt.slice(0,10) === now().slice(0,10))) return;
-  return snapshot(db, true);
-}
-
-function restore(source, dataDir, demo = false) {
-  const target = location(dataDir, demo);
-  ensure(!fs.existsSync(target.folder) || fs.readdirSync(target.folder).length === 0,
-    '只能还原到空白数据目录，原库未动。请换一个 --data-dir。');
-  const original = new DatabaseSync(path.resolve(source), { readOnly: true });
-  try { validateCopy(original, demo); } finally { original.close(); }
-  fs.mkdirSync(target.folder, { recursive: true, mode: 0o700 });
-  fs.copyFileSync(source, target.file + '.part', fs.constants.COPYFILE_EXCL);
-  scrubCopy(target.file + '.part', demo);
-  fs.renameSync(target.file + '.part', target.file);
-  return target.file;
 }
 
 module.exports = { open, adminInvite, listBackups, snapshot, dailyBackup, restore };

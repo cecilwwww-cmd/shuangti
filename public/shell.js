@@ -98,7 +98,7 @@ function settings(ctx){
    ${embedded&&new URLSearchParams(location.search).has('institution')?item('local','monitor','返回本机工作台'):''}
    ${ctx.role==='assistant'?item('copilot','sparkles','智能助手','打开所在仓库的 Copilot'):''}
    ${item('help','book-open','使用说明')}
-   ${item('release','package-open','查看新版本','当前版本 v'+VERSION)}
+   ${item('release','package-open','软件更新','当前版本 v'+(embedded&&new URLSearchParams(location.search).get('client')||VERSION))}
    ${item('logout','log-out','退出登录')}
    </div>`,{side:true});
   d.addEventListener('click',async ev=>{
@@ -110,7 +110,7 @@ function settings(ctx){
     }
     const a=ev.target.closest('[data-set]')?.dataset.set;if(!a)return;
     if(a==='help')return visit('/manual/');
-    if(a==='release'){if(!hostCommand('release'))visit('https://github.com/cecilwwww-cmd/shuangti/releases');return;}
+    if(a==='release'){d.close();if(!hostCommand('release'))visit('/manual/#changelog');return;}
     d.close();
     if(a==='logout')return ctx.signOut();
     if(a==='copilot')return copilot(ctx);

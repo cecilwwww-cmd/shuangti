@@ -4,11 +4,28 @@
   const home = document.body.dataset.start === 'home'
   const edition = window.ST_MANUAL || {}
   const pkg = edition.version ? 'v' + edition.version : '同步版'
-  const front = edition.portal ? 'index.html' : 'home.html'
-  const guide = edition.portal ? 'guide.html' : 'index.html'
+  const url = new URL(location)
+  const site = edition.cleanUrls && /^https?:$/.test(url.protocol)
+  if (site && url.pathname.endsWith('.html')) {
+    // 保留外部链接带来的参数和章节，返回时跳过旧入口。
+    url.pathname = url.pathname.replace(/\/(?:home|index)\.html$/, '/').replace(/\.html$/, '/')
+    location.replace(url.href)
+    return
+  }
+  const prefix = edition.cleanUrls && document.currentScript.getAttribute('src').startsWith('../') ? '../' : ''
+  const front = site ? prefix || './' : prefix + (edition.portal ? 'index.html' : 'home.html')
+  const guide = prefix + (site ? 'guide/' : edition.portal ? 'guide.html' : 'index.html')
+  const download = prefix + (site ? 'download/' : 'download.html')
+  // 本地双击公开站副本时，浏览器不能自动打开目录内的 index.html。
+  if (home && edition.cleanUrls && !site) {
+    for (const link of document.querySelectorAll('a[href^="guide/"],a[href^="download/"]')) {
+      link.setAttribute('href',link.getAttribute('href').replace(/^(guide|download)\//,'$1.html'))
+    }
+  }
   const destination = slug => {
     if (slug === 'home') return front
-    if (slug === 'install') return 'download.html'
+    if (slug === 'install') return download
+    if (site && slug.startsWith('install/')) return download+'#'+slug
     if (home || document.body.dataset.start === 'install') return guide+'#'+slug
     return '#'+slug
   }
@@ -23,7 +40,6 @@
   const gallery = el('viewer')
   const isMac = /Mac/i.test(navigator.userAgentData?.platform || navigator.platform)
   const menuToggle = () => el('sections')
-  const url = new URL(location)
   const booklet = url.searchParams.get('print') === 'all'
   if (!booklet) {
     // The workbench may open its guide in an external browser.
@@ -39,13 +55,14 @@
   }
   const labels = [
     ['首页','home'], ['简介', 'intro'], ['下载与安装', 'install'], ['快速入门', 'start'],
-    ['使用指南', 'boards'], ['更新', 'update'], ['常见问题', 'trouble']
+    ['使用指南', 'boards'], ['更新', 'changelog'], ['常见问题', 'trouble']
   ]
   const esc = text => String(text ?? '').replace(/[&<>"']/g, s => ({
     '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;'
   })[s])
   const icons = {
     search: 'M17 10.5a6.5 6.5 0 1 1-13 0 6.5 6.5 0 1 1 13 0ZM15.25 15.25 21 21',
+    copy: 'M8 8h13v13H8zM15 5V3H3v12h2',
     download: 'M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4',
     print: 'M6 8V3h12v5M6 17H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2M6 14h12v7H6zm12-3h.1',
     sun: 'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5M12 7a5 5 0 1 0 0 10 5 5 0 1 0 0-10',
@@ -72,7 +89,7 @@
   }
   const icon = (id, size = 18) => `<svg class="ic" width="${size}" height="${size}" fill="none" viewBox="0 0 24 24" aria-hidden="true"><path d="${icons[id]}" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>`
   const button = (id, name, ico) => `<button class="icon-btn" type="button" id="${id}" title="${name}" aria-label="${name}">${icon(ico, 19)}</button>`
-  const brand = `<a class="brand" href="${front}"><img width="35" height="35" src="mark.svg" alt="">双提工作台</a>`
+  const brand = `<a class="brand" href="${front}"><img width="35" height="35" src="${prefix}mark.svg" alt="">双提工作台</a>`
   const headLink = ([name,slug]) => `<a href="${destination(slug)}" data-top="${slug}">${name}</a>`
   const groups = [...new Set(pages.map(p => p.group))]
   top.innerHTML = `<div class="head-inner">
@@ -95,6 +112,8 @@
       <span>${esc(pkg)}</span>
     </div></div>`
   let current
+  // 章节内仍用原生锚点。跨页时直接设置目标 href，支持复制链接和新标签页。
+  const chapterLink = slug => !site || booklet || slug.split('/')[0]===current?.slug ? '#'+slug : destination(slug)
   let stickyIndex = []
   let scrollPending = false
   function setPhotoSource(image) {
@@ -201,7 +220,7 @@
       const text = item.body || item.words
       const pos = Math.max(0, normalize(text).indexOf(terms[0] || '') - 18)
       const excerpt = (pos ? '…' : '')+text.slice(pos,pos+78)+(text.length>pos+78?'…':'')
-      return `<a href="${home ? destination(item.slug) : '#'+item.slug}" role="option" aria-selected="false" id="hit-${i}" tabindex="-1">
+      return `<a href="${home ? destination(item.slug) : chapterLink(item.slug)}" role="option" aria-selected="false" id="hit-${i}" tabindex="-1">
         <span><strong>${highlighted(item.title,terms)}</strong><small>${esc(item.group)}</small></span>
         <span class="excerpt">${highlighted(excerpt,terms)}</span>${icon('enter',16)}</a>`
     }).join('')
@@ -312,9 +331,36 @@
       <details id="control-files"><summary>管理员下载双提主控台</summary>
       <p>仅负责机构部署的同事需要此包。解压后在 Obsidian 打开「双提主控台」，按<a href="#admin">管理员说明</a>开通。</p>${route('control')}</details>
       <div class="alternative">
+        <button class="share-download" type="button" aria-live="polite">${icon('copy',15)}复制下载页链接</button>
         <a href="${repo}/releases" target="_blank" rel="noopener noreferrer">更多版本 ${icon('external',14)}</a>
         ${checksums?`<a href="${esc(checksums)}" download="SHA256SUMS.txt">校验文件 SHA256SUMS.txt ${icon('download',14)}</a>`:''}
       </div>`
+    const share = target.querySelector('.share-download')
+    const shareUrl = site ? new URL(download,location.href).href : 'https://cecilwwww-cmd.github.io/shuangti/download/'
+    const label=share.innerHTML
+    let reset
+    share.onclick = async () => {
+      clearTimeout(reset)
+      try {
+        await navigator.clipboard.writeText(shareUrl)
+        share.textContent = '已复制，可发给同事'
+        reset=setTimeout(()=>{share.innerHTML=label},2400)
+      } catch {
+        let input=target.querySelector('.share-url')
+        if(!input) {
+          input=document.createElement('input')
+          input.type='text'
+          input.readOnly=true
+          input.value=shareUrl
+          input.className='share-url'
+          input.setAttribute('aria-label','下载页网址，选中后复制')
+          share.parentElement.append(input)
+        }
+        share.textContent='请手动复制网址'
+        input.focus()
+        input.select()
+      }
+    }
     detect.then(id => {
       if (!id || booklet) return
       for (const row of target.querySelectorAll('[data-device]')) {
@@ -326,14 +372,24 @@
     })
   }
 
-  function openPhoto(img) {
+  function openPhoto(img, origin=img) {
+    if (gallery.open) return
+    const start = origin.getBoundingClientRect()
     gallery.innerHTML = `<div class="viewer-head"><span>${esc(img.alt)}</span>
       ${button('shrink','缩小','minus')}<button type="button" id="zoom-level" title="适应窗口"></button>
       ${button('grow','放大','plus')}${button('dismiss-photo','关闭截图','close')}</div>
       <div class="pan" tabindex="0"></div>`
     const pan = gallery.querySelector('.pan')
     const item = img.cloneNode()
-    item.onerror = img.onerror
+    item.onerror = () => {
+      if (item.dataset.night && item.getAttribute('src')===item.dataset.night) {
+        item.src = item.dataset.day
+        return
+      }
+      item.remove()
+      pan.textContent = '预览未能加载，请关闭后重试。'
+      for (const id of ['shrink','grow','zoom-level']) el(id).disabled = true
+    }
     pan.append(item)
     let zoom = 1
     function setScale(scale) {
@@ -355,22 +411,58 @@
     el('shrink').onclick = () => setScale(zoom-.5)
     el('grow').onclick = () => setScale(zoom+.5)
     el('zoom-level').onclick = () => setScale(1)
-    el('dismiss-photo').onclick = () => gallery.close()
     gallery.showModal()
     setScale(1)
+    // 由点击的位置展开，关闭时收回原位。系统减少动效时保留原生对话框。
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)')
+    const animated = home && !!gallery.animate && !reduced.matches
+    let opening, closing
+    const finish = () => { if (gallery.open) gallery.close() }
+    const dismiss = () => {
+      if (closing) return
+      if (!animated || reduced.matches || !origin.isConnected) return finish()
+      const from = getComputedStyle(gallery).transform
+      opening?.cancel()
+      gallery.classList.add('closing')
+      closing = gallery.animate([{transform:from}, fold],
+        {duration:175,easing:'cubic-bezier(.4,0,.7,.4)',fill:'forwards'})
+      closing.finished.then(finish,finish)
+    }
+    // Align the actual bitmap, excluding the toolbar and letterbox margins.
+    const end = item.getBoundingClientRect()
+    const box = gallery.getBoundingClientRect()
+    const x = start.x + start.width/2 - end.x - end.width/2
+    const y = start.y + start.height/2 - end.y - end.height/2
+    const scale = Math.max(.08,Math.min(1,start.width/Math.max(1,end.width)))
+    const fold = {transform:'translate('+x+'px,'+y+'px) scale('+scale+')'}
+    if (animated) {
+      gallery.style.transformOrigin=(end.x-box.x+end.width/2)+'px '+(end.y-box.y+end.height/2)+'px'
+      if (origin===img) origin.style.visibility='hidden'
+      opening = gallery.animate([fold,{transform:'none'}],{duration:325,easing:'cubic-bezier(.18,.85,.23,1)'})
+    }
+    el('dismiss-photo').onclick = dismiss
+    gallery.oncancel = e => {e.preventDefault();dismiss()}
     const watcher = new ResizeObserver(()=>setScale(zoom))
     watcher.observe(pan)
-    gallery.onclose = () => {
+    gallery.addEventListener('close', () => {
       watcher.disconnect()
+      opening?.cancel()
+      closing?.cancel()
+      gallery.classList.remove('closing')
+      gallery.style.removeProperty('transform-origin')
+      if (animated && origin===img) origin.style.removeProperty('visibility')
       item.remove()
-    }
+    }, {once:true})
     item.onload = ()=>setScale(zoom)
   }
   for (const node of [gallery,search]) {
     node.addEventListener('click',e=>{
       if (e.target!==node) return
       const r=node.getBoundingClientRect()
-      if (e.clientX<r.left || e.clientX>=r.right || e.clientY<r.top || e.clientY>=r.bottom) node.close()
+      if (e.clientX<r.left || e.clientX>=r.right || e.clientY<r.top || e.clientY>=r.bottom) {
+        if (node===gallery) el('dismiss-photo').click()
+        else node.close()
+      }
     })
   }
   function pictures(parent) {
@@ -386,9 +478,9 @@
       }
       trigger.insertAdjacentHTML('beforeend',icon('enlarge',19))
       if (url.w && url.h) {image.width=url.w;image.height=url.h}
-      image.dataset.day = url.src || url
+      image.dataset.day = prefix + (url.src || url)
       if (!booklet && url.night) {
-        image.dataset.night = url.night
+        image.dataset.night = prefix + url.night
         // 浏览器打印当前页时，独立于屏幕主题选择米色截图。
         const picture = document.createElement('picture')
         const print = document.createElement('source')
@@ -424,7 +516,7 @@
     document.body.classList.add('book-mode')
     document.title = '双提工作台使用手册'
     const heading = `<div class="cover">
-      <img src="mark.svg" alt="" width="72" height="72">
+      <img src="${prefix}mark.svg" alt="" width="72" height="72">
       <h1>双提工作台<br>使用手册</h1>
       <p>联席教师、主讲教师和机构管理员</p>
       <p>${esc(pkg)}　适用于 Obsidian 桌面版</p>
@@ -459,11 +551,12 @@
     scrollPending = true
     requestAnimationFrame(()=>{
       scrollPending = false
-      let section = stickyIndex[0]
-      for (const item of stickyIndex) {
+      const visible = stickyIndex.filter(item=>item.node?.getClientRects().length)
+      let section = visible[0]
+      for (const item of visible) {
         if (item.node.getBoundingClientRect().top < top.offsetHeight+80) section = item
       }
-      if (window.scrollY + innerHeight >= document.documentElement.scrollHeight-4 && window.scrollY > 4) section = stickyIndex[stickyIndex.length-1]
+      if (window.scrollY + innerHeight >= document.documentElement.scrollHeight-4 && window.scrollY > 4) section = visible[visible.length-1]
       for (const item of stickyIndex) {
         if (item === section) item.anchor.setAttribute('aria-current','location')
         else item.anchor.removeAttribute('aria-current')
@@ -477,7 +570,7 @@
     if (current !== page) {
       current = page
       document.title = page.title + ' · 双提工作台使用手册'
-      const major = labels.some(l=>l[1]===page.slug) ? page.slug : 'boards'
+      const major = page.slug==='update' ? 'changelog' : labels.some(l=>l[1]===page.slug) ? page.slug : 'boards'
       for (const link of [...side.querySelectorAll('a[data-page]'),...top.querySelectorAll('[data-top]')]) {
         const active = link.dataset.page===page.slug || link.dataset.top===major
         if (active) {
@@ -494,12 +587,18 @@
       toc.innerHTML = `<h2>本页目录</h2><nav>${links}</nav>${printTools()}<button id="page-top" type="button" hidden>${icon('up',16)}回到顶部</button>`
       const download = reading.querySelector('[data-download]')
       if (download) install(download)
+      if (site) {
+        for (const link of reading.querySelectorAll('a[href^="#"]')) {
+          link.setAttribute('href',chapterLink(link.hash.slice(1)))
+        }
+      }
       pictures(reading)
       el('chapter-list').onclick = () => menu(true)
       for (const btn of document.querySelectorAll('button.print')) btn.onclick = () => window.print()
       el('page-top').onclick = () => go(page.slug)
       stickyIndex = [...toc.querySelectorAll('nav a')].map(a=>({node:el(a.hash.slice(1)),anchor:a}))
     }
+    if (page.slug==='changelog') window.ST_BIND_CHANGELOG?.(reading,anchor)
     const matching = page.sections.find(s=>s.id===anchor)
     if (focus) reading.focus({preventScroll:true})
     if (matching) el(page.slug+'/'+matching.id).scrollIntoView({block:'start'})
@@ -516,7 +615,16 @@
     else location.hash = key
   }
   if (home) {
-    window.ST_HELP = {pictures,icon,guide}
+    window.ST_HELP = {pictures,icon,guide,preview(key,description,button) {
+      const entry = edition.images?.[key]
+      if (!entry) return
+      const image = new Image(entry.w,entry.h)
+      image.alt = description
+      image.dataset.day = entry.src
+      if (entry.night) image.dataset.night = entry.night
+      setPhotoSource(image)
+      openPhoto(image,button)
+    }}
     top.querySelector('[data-top="home"]').setAttribute('aria-current','page')
     return
   }

@@ -48,21 +48,32 @@ node tests/manual-learning.cjs --images
 node tests/manual-release.cjs manual --images-only --require-images
 ```
 
+## 怎样让每位老师收到新版本
+
+每次新增功能、上线新板块或修复问题，都发布比上一版高的版本号。只改网页或推送源码不会触发版本提醒。
+
+1. 同时修改 `package.json`、`plugin/manifest.json` 和 `public/base.js` 中的版本。按时间倒序在 `manual/history.js` 首位添加日期和分类条目，再更新 `CHANGELOG.md` 的下载说明。教师端显示前 6 条，手册保留全部。`node tools/history.cjs` 校验顺序与版本，并输出供 GitHub Release 使用的说明。
+2. 走完下面的验证，保留旧 Git 标签。用新标签发布 Release，上传下载目录里的 6 个 ZIP、1 个教师端 `.stupdate`、PDF 和 SHA256SUMS.txt。发布后把这一次的 `dist/site` 部署到 `gh-pages`，其 `updates.json` 自动携带新的校验值。两条查询路径都可独立提示新版本。
+3. 无需向老师逐个发送地址。用上一版演示库验证有提示、点更新、自动载入、重新登录，核对原始图片与最近任务。仅验证过的运行时才能安装增量包。更换运行时须另外发布完整包并说明迁移路径。
+
+更新程序只含发行清单中的双提程序，下载地址固定为本仓库的 Release。`.shuangti`、`data.json`、`runtime`、`flavor.json`、Copilot 与个人笔记都不进入替换列表。上一版程序和回退记录在插件目录的 `.updates`。升级前数据库快照位于数据目录的 `backups`，以 `upgrade-` 开头。遇到手动恢复提示，请停止使用该库，另存原目录并在空目录验证[恢复步骤](deploy/README.md)。
+
 ## 发行步骤
 
 在已审查的 Git 检出目录构建。版本以 `package.json` 和 `plugin/manifest.json` 为准，二者必须一致。手册链接、校验值和版本记录也需一起更新。
 
 1. 查看工作区和 Git 索引，确认没有个人配置、原始聊天、学生图、数据库或密钥。通过所有测试。`tools/audit-release.py` 检查索引和发行包，仍需人工检查提交历史与 PDF。
-2. 创建六个 Obsidian 压缩包。第一次下载固定版本的 Node.js、Copilot 和对应源码，保存到本机被忽略的 `.cache/`。已有已校验缓存可在 `tools/package.py` 后加 `--offline`。自定义缓存需给打包和核对命令传相同的 `--runtime-cache`。
+2. 创建六个 Obsidian 压缩包与一个共用的教师端更新程序。第一次下载固定版本的 Node.js、Copilot 和对应源码，保存到本机被忽略的 `.cache/`。已有已校验缓存可在 `tools/package.py` 后加 `--offline`。自定义缓存需给打包和核对命令传相同的 `--runtime-cache`。
 3. 从同一份说明书生成 PDF、离线手册和静态站，核对全部发行物。示例版本号按当前发行版替换。
 
 ```sh
 python -B tools/audit-release.py
 python -B tools/package.py
 python -B tools/audit-release.py --expect-zips 6
-node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.0-beta.1.pdf
+node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.0-beta.2.pdf
 npm run site
 python -B tools/verify-dist.py
+node tools/check-update.cjs
 node tests/manual-browser.cjs dist/manual --require-images
 node tests/manual-browser.cjs dist/site --require-images
 ```

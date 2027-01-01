@@ -3,6 +3,8 @@ Python 3.11+. No reading from an installed vault, a home folder or a production 
 """
 from pathlib import Path
 import argparse
+import gzip
+import base64
 import hashlib
 import json
 import subprocess
@@ -99,8 +101,9 @@ def note(edition):
     text=(f'# {EDITIONS[edition]}\\n\\n{first}\\n\\n'
           f'若没有自动打开，请按 Ctrl / ⌘ + P，搜索「{cmd}」。\\n\\n'
           '在工作台左下角设置里可以查看使用说明、切换米色、海蓝或夜间外观、回看历史学期。\\n\\n'
+          +('收到新版提醒后，保存工作并点 **更新**，工作台会自动重新载入。首次从 beta.1 升级时，请先关闭旧库，在新版选择身份页点「软件更新 → 升级旧仓库」，选中原文件夹。\\n\\n' if teacher else '')+
           '**请从下载页转发全新安装包。** 使用后的仓库可能含私人资料，请勿分发。\\n\\n'
-          f'[使用手册](https://cecilwwww-cmd.github.io/shuangti/guide.html) · [下载与更新](https://cecilwwww-cmd.github.io/shuangti/download.html) · v{VERSION}\\n')
+          f'[使用手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载与更新](https://cecilwwww-cmd.github.io/shuangti/download/) · v{VERSION}\\n')
     return text.replace('\\n','\n').encode()
 
 def workspace():
@@ -114,7 +117,7 @@ def workspace():
           'active':'start','lastOpenFiles':[]}
 
 def common_files():
-    result={f:(ROOT/'plugin'/f).read_bytes() for f in ['manifest.json','main.js','styles.css','start.cjs']}
+    result={f:(ROOT/'plugin'/f).read_bytes() for f in ['manifest.json','main.js','styles.css','start.cjs','updates.cjs','upgrade.cjs']}
     result.update({f:(ROOT/f).read_bytes() for f in ['LICENSE','THIRD_PARTY.md']})
     if json.loads(result['manifest.json'])['version']!=VERSION:
         raise ValueError('package and plugin versions differ')
@@ -140,7 +143,27 @@ def common_files():
             result[rel.as_posix()]=p.read_bytes()
     if not all('manual/images/'+x+suffix+'.png' in result for x in SHOTS for suffix in ('','-night')):
         raise ValueError('Manual screenshots are missing')
+    result['program.json']=program_index(result)
     return result
+
+def program_index(files):
+    return metadata({'version':VERSION, 'files':{
+        k:hashlib.sha256(v).hexdigest() for k,v in sorted(files.items()) if k!='program.json'
+    }})
+
+def patch_filename():
+    return f'shuangti-teacher-update-v{VERSION}.stupdate'
+
+def teacher_patch(base):
+    # The envelope contains the same allowlisted first-party program as the teacher ZIP.
+    # No vault, engine, user configuration, Copilot, attachments or database is accepted.
+    payload={'format':1, 'version':VERSION, 'runtime':NODE,
+             'files':{k:base64.b64encode(v).decode('ascii') for k,v in sorted(base.items())}}
+    raw=json.dumps(payload,ensure_ascii=True,separators=(',',':')).encode('utf-8')
+    data=gzip.compress(raw,compresslevel=9,mtime=0)
+    if len(raw)>48*1024*1024 or len(data)>24*1024*1024:
+        raise ValueError('Teacher update exceeds client limits')
+    return data
 
 def write_zip(file,edition,platform,base,engine,addon):
     tree={
@@ -158,6 +181,7 @@ def write_zip(file,edition,platform,base,engine,addon):
         manifest=json.loads(tree[PLUGIN+'manifest.json'])
         manifest['name']='双提主控台'
         tree[PLUGIN+'manifest.json']=metadata(manifest)
+        tree[PLUGIN+'program.json']=program_index({**base,'manifest.json':tree[PLUGIN+'manifest.json']})
     prefix=EDITIONS[edition]+'/'
     with zipfile.ZipFile(file,'w') as out:
         for name,blob in sorted(tree.items()):
@@ -194,6 +218,10 @@ def main():
             file=dest/f'shuangti-{edition}-{platform}-v{VERSION}.zip'
             write_zip(file,edition,platform,base,engine,addon)
             checks.append(digest(file)+'  '+file.name+'\n')
+    patch=dest/patch_filename()
+    patch.write_bytes(teacher_patch(base))
+    print('OK ',patch.name,flush=True)
+    checks.append(digest(patch)+'  '+patch.name+'\n')
     (dest/'SHA256SUMS.txt').write_text(''.join(sorted(checks)),encoding='utf8',newline='\n')
 
 if __name__=='__main__':

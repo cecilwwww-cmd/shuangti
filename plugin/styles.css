@@ -39,3 +39,52 @@ body.st-sync-active[data-st-sync-theme=night] .mod-right-split .workspace-leaf-c
 body.st-sync-active .st-sync-confirm .modal-title{color:var(--st-label)}
 body.st-sync-active :is(.st-sync-launch,.st-sync-confirm) .mod-cta{background:var(--st-act)}
 .st-sync-launch a:focus-visible,.st-sync-launch button:focus-visible{outline:3px solid #67a8da}
+
+/* The update center lives in the Obsidian window. Teaching pages never execute updates. */
+.modal.st-update{width:min(510px,94vw);padding:24px 26px;--st-ink:var(--st-act,#145dca);--st-limit:var(--st-line,#e6e1d8);border-radius:18px;color:var(--st-label);font-variant-numeric:tabular-nums}
+.st-update .modal-header{margin-bottom:15px}
+.st-update .modal-title{font-size:19px;letter-spacing:.02em;font-weight:670}
+.st-update .modal-content{padding:0;font-size:14px;line-height:1.64}
+.st-update .modal-content p{font-size:14px;color:var(--st-muted);margin:11px 0}
+.st-update .modal-content h3{font-size:16px;line-height:1.5;margin:17px 0 7px}
+.st-update .st-update-version{display:flex;align-items:center;gap:12px;border-bottom:1px solid var(--st-limit);padding:3px 0 17px}
+.st-update-version small{display:block;color:var(--st-muted);font-size:13px;margin-top:2px}
+.st-update-version strong{font-size:16px}
+.st-update-icon{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;background:var(--st-soft,#e4edff);color:var(--st-ink)}
+.st-update-icon svg{height:24px;width:24px}
+.st-update .modal-content ul{list-style:none;display:grid;gap:9px;margin:12px 0 16px;padding:0}
+.st-update .modal-content li{display:flex;align-items:flex-start;gap:9px;font-size:14px;line-height:1.65;padding:0;margin:0;overflow-wrap:anywhere;user-select:text}
+.st-update-kind{flex:none;font-size:12px;background:var(--st-soft,#e4edff);color:var(--st-ink);border-radius:5px;line-height:1.7;padding:0 6px;margin-top:2px}
+.st-update button{font-size:14px;min-height:35px;border-radius:8px;padding:8px 14px;box-shadow:none;white-space:normal}
+.st-update button:disabled{opacity:.55;cursor:default}
+.st-update button:not(:disabled){cursor:pointer}
+.st-update .st-link{font-size:13px;min-height:30px;line-height:1.55;color:var(--st-ink);background:none;box-shadow:none;padding:4px 6px}
+.st-update button.st-link:hover{background:var(--st-soft,#e4edff)}
+.st-update button.mod-cta:hover{filter:brightness(.91)}
+.st-update button:focus-visible,.st-update input:focus-visible{outline:2px solid var(--st-ink);outline-offset:2px}
+.st-update-actions,.st-update-prefs{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:9px;margin-top:18px}
+.st-update-prefs{border-top:1px solid var(--st-limit);padding-top:13px;gap:5px}
+.st-update-prefs label{display:flex;align-items:center;gap:7px;cursor:pointer;font-size:13px;margin-right:auto}
+.st-update-prefs label input[type=checkbox]{width:16px;height:16px;margin:0;accent-color:var(--st-ink)}
+.st-old-target{border:1px dashed var(--st-limit);border-radius:12px;padding:16px;background:var(--st-card,#fffefa)}
+.st-old-target.over{background:var(--st-soft,#e4edff);border-color:var(--st-ink)}
+.st-old-target>input[type=text]{width:100%;margin-bottom:8px}
+.st-old-target>input[hidden]{display:none}
+.st-old-target .st-link{text-align:left;height:auto}
+.st-old-location{user-select:text;overflow-wrap:anywhere}
+body[data-st-sync-theme=night] .modal.st-update{--st-ink:#91ceff}
+.notice:has(.st-release-notice){color:var(--st-label,#17202d);background:var(--st-card,#fffefa);border:1px solid var(--st-line,#dedcd7);border-radius:13px;box-shadow:0 6px 26px #132b4c22;padding:15px 17px;cursor:default}
+.st-release-notice{display:grid;gap:6px;max-width:320px;font-size:14px;line-height:1.6}
+.st-release-notice strong{display:flex;gap:9px;align-items:center}
+.st-release-notice strong::before{content:"";border-radius:100%;background:var(--st-act,#1260cf);width:8px;height:8px}
+.st-release-notice span,.st-release-notice small{color:var(--st-muted,#546377)}
+.st-release-notice strong{font-size:15px;font-weight:650}
+.st-release-notice button{width:max-content;border-radius:6px;font-size:13px;margin:6px 0 2px;box-shadow:none;cursor:pointer;color:#0c58b7;background:white}
+.st-release-notice button:hover{background:#e5edff}
+.st-release-notice button:first-child{color:white;background:var(--st-act,#1260cf);padding-inline:19px;font-weight:600}
+.st-release-notice button:first-child:hover{filter:brightness(.91)}
+.st-release-notice button+button{margin-left:8px;background:var(--st-soft,#e4edff);color:var(--st-label,#17202d)}
+.st-release-notice button+button:hover{filter:brightness(.95)}
+.st-release-notice small{font-size:12px;opacity:.88}
+.st-update .st-update-prefs label input[type=checkbox]:checked{background-color:var(--st-act,#1260cf);border-color:var(--st-act,#1260cf)}
+.st-update .st-old-target input[readonly]{cursor:pointer;overflow:hidden;text-overflow:ellipsis}

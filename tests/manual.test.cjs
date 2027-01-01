@@ -12,6 +12,7 @@ const version = require('../package.json').version
 
 function get(file, variable, base = source) {
   const ctx = {window:{}}
+  if(file==='guide.js')vm.runInNewContext(fs.readFileSync(path.join(base,'history.js'),'utf8'),ctx)
   vm.runInNewContext(fs.readFileSync(path.join(base,file),'utf8'),ctx)
   return ctx.window[variable]
 }
@@ -65,6 +66,9 @@ test('离线与在线发行页始终按两个身份包和三个系统构建，�
   assert(page('guide').includes('data-start="intro"'))
   assert(page('download').includes('data-start="install"'))
   assert(page('index').includes('href="guide.html#start"'))
+  assert(page('index').includes('href="download.html"'))
+  assert(!manifest().cleanUrls)
+  for (const route of ['guide','download']) assert(!fs.existsSync(path.join(site,route)))
   assert(links.every(a=>a.href==='../downloads/'+a.filename))
   assert(links.every(a=>fs.existsSync(path.resolve(site,a.href))))
   const remote = build('--online')
@@ -73,6 +77,23 @@ test('离线与在线发行页始终按两个身份包和三个系统构建，�
   assert(manifest().assets.every(a=>a.href===prefix+a.filename))
   assert.equal(manifest().sums,prefix+'SHA256SUMS.txt')
   assert(page('guide').includes('data-start="intro"'))
+  assert.equal(manifest().cleanUrls,true)
+  for (const landing of ['home','index']) {
+    assert(page(landing).includes('href="guide/#start"'))
+    assert(page(landing).includes('href="download/"'))
+    assert.doesNotMatch(page(landing), /href="[^"]*\.html/)
+  }
+  for (const route of ['guide','download']) {
+    const nested = page(route+'/index')
+    assert(!nested.includes('<base'))
+    assert(nested.includes('href="#reading"'))
+    assert(nested.includes('src="../manual.js"'))
+    assert(nested.includes('href="../manual.css"'))
+    assert.equal(nested.replaceAll('"../','"'),page(route))
+    for (const [,ref] of nested.matchAll(/(?:src|href)="([^"#]+)"/g)) {
+      assert(fs.existsSync(path.resolve(site,route,ref)),ref)
+    }
+  }
   fs.appendFileSync(path.resolve(site,links[0].href),'changed')
   const damaged = build()
   assert.notEqual(damaged.status,0)

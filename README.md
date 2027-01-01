@@ -2,7 +2,7 @@
 
 把 ClassIn 小黑板、答疑和订正放进同一份学生档案。联席负责记录，主讲按分工查看原图、布置任务，管理员统一维护名单和课程。
 
-[下载与安装](https://cecilwwww-cmd.github.io/shuangti/download.html) · [使用手册](https://cecilwwww-cmd.github.io/shuangti/guide.html) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.0-beta.1/shuangti-manual-v2.1.0-beta.1.pdf) · [发行说明](CHANGELOG.md)
+[下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [使用手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.0-beta.2/shuangti-manual-v2.1.0-beta.2.pdf) · [发行说明](CHANGELOG.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="manual/images/home-night.png">
@@ -11,12 +11,21 @@
 
 ## 三分钟试用
 
-1. 安装 [Obsidian 桌面版](https://obsidian.md/download)，至少 1.11.4。到[下载页](https://cecilwwww-cmd.github.io/shuangti/download.html)选 **双提教师端**，按设备选 Windows x64、Mac Apple 芯片或 Mac Intel。
+1. 安装 [Obsidian 桌面版](https://obsidian.md/download)，至少 1.11.4。到[下载页](https://cecilwwww-cmd.github.io/shuangti/download/)选 **双提教师端**，按设备选 Windows x64、Mac Apple 芯片或 Mac Intel。
 2. 完整解压 ZIP。在 Obsidian 中选择「打开文件夹为仓库」，选能直接看到 `00 从这里开始.md` 的文件夹。核对来源后启用随包插件。教师版预设启用双提和独立的 Copilot，可以停用后者。
-3. 选联席老师或主讲老师，点示例姓名，确认年份、学期、期次和学科。进入虚拟的高中物理班。米色为默认外观，也可在左下角切换海蓝或夜间。
+3. 选联席老师或主讲老师，点示例姓名，确认年份、学期、期次和学科。进入虚拟的高中物理班。默认使用米色背景和蓝色按钮，也可在左下角切换海蓝或夜间。
 4. 以联席身份试收一张练习图，文件名用 `A101_小禾.png`。在学生档案里查看作答、编辑讲评。请使用虚构练习材料。
 
 **从下载页取成品 ZIP。** GitHub 的 Source code 是开发源码，不含便携运行环境或安装配置。Windows 版在 Obsidian 中验证。Mac 两版做归档和处理器架构检查，尚未在 Mac 实机验证。
+
+## 一键更新
+
+已装同步试用版 **v2.1.0-beta.2 及以上** 的联席和主讲，保存工作后，点提醒里的 **更新**。教师端会下载并校验双提程序、保留旧程序副本和原数据，自动重新载入。重新登录原账号即可。错过提醒可在选择身份页或左下角设置里点「软件更新」。[查看更新日志](https://cecilwwww-cmd.github.io/shuangti/guide/#changelog)
+
+- **首次从 beta.1 升级**　完全关闭旧仓库。下载并解压新版到新文件夹，打开新版，在选择身份页点「软件更新 → 升级旧仓库」，选中之前的教师端文件夹。完成后继续使用原仓库。[图文步骤](https://cecilwwww-cmd.github.io/shuangti/guide/#update/first)
+- **直连 2.0**　另行保留。它使用不同的档案格式，请勿用同步版解压覆盖。
+- **更新提醒**　教师端默认联网启动检查，保持打开时每 6 小时检查，有新版本才提醒。网络异常会重试。在「软件更新」中可关闭自动检查。请求只查询公开版本和下载程序，不提交姓名、机构地址或教学内容。
+- **数据保护**　程序升级保留本机 `.shuangti` 数据、笔记、插件配置和 Copilot。首次打开旧数据时先保存快照。机构数据仍由机构管理，机构服务的升级和备份由管理员负责。
 
 ## 两个入口，三种身份
 
@@ -35,7 +44,7 @@
 - **同一台电脑试用**　开通主控台，在命令面板搜索「复制本机联调地址」，教师端点「连接机构」填入。让主控台保持打开。它重开后要重新复制地址。
 - **正式使用**　按[部署指南](deploy/README.md)部署独立 HTTPS 服务。主控台和教师端都连接该机构地址。管理员开设课程，邀请老师、建班并导入学生。账号启用用单人一次性邀请码，48 小时有效，老师自设密码。此版不依赖短信平台。
 - **实时更新**　在线保存成功后，服务通知有权限的会话重新取数。断线后会重新连接。未确认保存的内容请联网后核对。工作台关闭时不发桌面提醒，下次打开可查未读。
-- **第一次试点**　先用虚拟资料验证分工、任务回执、转交、旧账号停用和备份恢复。复制旧版仓库或旧数据库不会自动迁移数据。请保留旧版原件。
+- **第一次试点**　先用虚拟资料验证分工、任务回执、转交、旧账号停用和备份恢复。同步版请沿用原仓库并按上面的升级步骤操作。
 
 ## 智能助手与讲评
 

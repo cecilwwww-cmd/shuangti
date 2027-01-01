@@ -192,8 +192,10 @@ article ul.packages { padding:0; list-style:none; border-block:1px solid var(--l
 summary { color:var(--brand); font-weight:600 }
 summary + p { margin-top:10px }
 .alternative { font-size:.88rem; gap:8px 23px; flex-wrap:wrap; margin-bottom:16px }
-.alternative a { gap:5px; text-decoration:none }
-.alternative a:hover { text-decoration:underline }
+.alternative .share-download { display:inline-flex; align-items:center; color:var(--brand); text-decoration-color:var(--line); text-underline-offset:4px }
+.alternative input.share-url { flex:1 1 100%; min-width:0; padding:7px 10px; color:var(--body); background:var(--soft); border:1px solid var(--line); border-radius:7px; font-size:.88rem }
+.alternative a, .alternative .share-download { gap:5px; text-decoration:none }
+.alternative a:hover, .alternative .share-download:hover { color:var(--brand-strong); text-decoration:underline }
 #search, #viewer { color:var(--body); background:var(--paper); padding:0; border:0; border-radius:15px; overflow:hidden; box-shadow:var(--shadow) }
 #search { width:min(628px, 93vw); margin-top:13vh; max-height:min(75vh, 730px) }
 #search::backdrop { background:var(--dim) }
@@ -423,17 +425,94 @@ mark { color:var(--mark); background:var(--highlight) }
   table th, table td { padding:8px 12px; line-height:1.55; font-size:.973rem }
   .packages li { min-height:0; display:flex; padding:7px 12px }
   .pkg-current, #control-files { display:none }
-  .book-mode #reading #install, .book-mode #reading #deploy { font-size:.93rem; line-height:1.55 }
-  .book-mode #install section, .book-mode #deploy section { margin-top:15px; padding-top:9px }
-  .book-mode #install section:first-of-type, .book-mode #deploy section:first-of-type { padding-top:0 }
-  .book-mode #install .note { padding:8px 14px }
+  .book-mode #reading :is(#install,#deploy,#update) { font-size:.93rem; line-height:1.55 }
+  .book-mode :is(#install,#deploy,#update) section { margin-top:15px; padding-top:9px }
+  .book-mode :is(#install,#deploy,#update) section:first-of-type { padding-top:0 }
+  .book-mode :is(#install,#update) .note { padding:8px 14px }
   .book-mode #install :is(th,td) { padding:5px 10px; font-size:.925rem }
-  .book-mode #install li + li { margin-top:4px }
-  .book-mode #install h2, .book-mode #deploy h2 { margin-bottom:6px; font-size:1.2rem }
-  .book-mode #install .lead > p { font-size:1rem }
+  .book-mode :is(#install,#update) li + li { margin-top:4px }
+  .book-mode :is(#install,#deploy,#update) h2 { margin-bottom:6px; font-size:1.2rem }
+  .book-mode :is(#install,#update) .lead > p { font-size:1rem }
   .book-mode #reading :is(#intro, #boards, #term, #task, #roster) { font-size:.965rem; line-height:1.65 }
   .book-mode :is(#intro, #boards, #term, #task, #roster) section { margin-top:16px; padding-top:10px }
   .book-mode :is(#intro, #boards, #term, #task, #roster) section:first-of-type { padding-top:0 }
   .book-mode :is(#intro, #boards, #task) .photo img { max-height:65mm }
   .pkg-title { display:flex; gap:16px; align-items:baseline }
+}
+
+/* 软件更新 · 日志与手册共用一份版本记录 */
+#changelog { font-variant-numeric:tabular-nums; --log-blue:var(--brand); --log-violet:#796cbd; --log-amber:#bc741e }
+#changelog :is(.log-counts span,.log-items li)[data-kind="新增"] { --dot:var(--log-blue) }
+#changelog :is(.log-counts span,.log-items li)[data-kind="调整"] { --dot:var(--log-violet) }
+#changelog :is(.log-counts span,.log-items li)[data-kind="修复"] { --dot:var(--log-amber) }
+#changelog :is(.log-counts>span,.log-items li>span:first-child) { display:inline-flex; align-items:center; gap:6px; white-space:nowrap }
+#changelog :is(.log-counts>span,.log-items li>span:first-child)::before { content:''; width:.4rem; height:.4rem; background:var(--dot); border-radius:50% }
+.log-meta, .log-counts { display:flex; align-items:center; gap:.85rem; color:var(--muted); font-size:.88rem; letter-spacing:normal; font-weight:400; line-height:1.55 }
+.log-meta { flex:1; flex-wrap:wrap; row-gap:.3rem }
+.log-counts { margin-left:auto; flex-wrap:wrap; row-gap:.25rem }
+.log-meta time { white-space:nowrap }
+.log-new { padding:1px 8px; font-size:.78rem; font-weight:600; color:var(--brand-strong); background:var(--active); border-radius:99px; white-space:nowrap }
+#changelog ul.log-items { list-style:none; padding:0; margin:.65rem 0 1rem }
+#changelog .log-items li { display:grid; grid-template-columns:auto minmax(0,1fr); align-items:baseline; gap:.9rem; padding:0; line-height:1.76; font-size:.975rem }
+#changelog .log-items li+li { margin-top:.56rem }
+.log-items li>span:first-child { font-size:.87rem; color:var(--muted) }
+.log-tools, .log-status { display:none }
+@media screen {
+  #changelog.log-live { container:log / inline-size; --axis:1.82rem; --inset:1.35rem }
+  :root[data-theme="dark"] #changelog { --log-violet:#b6a6fc; --log-amber:#f1b65c }
+  .log-live .log-tools, .log-filters { display:flex; align-items:center; gap:2px }
+  .log-live .log-tools { flex-wrap:wrap; gap:5px 8px; margin:1.8rem 0 1.5rem; justify-content:space-between; color:var(--muted); font-size:.9rem }
+  .log-filters { background:var(--soft); border-radius:10px; padding:4px }
+  .log-filters button, .log-toggle { min-height:34px; border-radius:7px; padding:.14rem .91rem; white-space:nowrap }
+  .log-filters [aria-pressed=true] { color:var(--ink); font-weight:600; background:var(--paper); box-shadow:0 1px 3px rgba(20,30,54,.12),0 0 0 1px var(--line) }
+  .log-toggle { padding:.14rem .55rem; color:var(--brand-strong) }
+  .log-toggle:not(:disabled):hover, .log-filters [aria-pressed=false]:hover { background:var(--active); color:var(--brand-strong) }
+  .log-live .log-status { display:block; color:var(--muted); font-size:.95rem }
+  .log-live .log-quiet { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%) }
+  #changelog.log-live section { position:relative; margin:0; border:0; padding:0 0 0 var(--inset) }
+  #changelog.log-live section:not(.log-end)::before { position:absolute; content:''; left:.42rem; width:1px; top:var(--axis); bottom:calc(-1*var(--axis)); background:var(--line) }
+  #changelog.log-live h2 { margin:0; font-size:1.12rem; line-height:1.55; text-wrap:wrap }
+  .log-live h2 button { width:100%; min-height:calc(2*var(--axis)); padding:.7rem; border-radius:10px; display:flex; align-items:center; gap:.92rem; text-align:left }
+  .log-live h2 button::before { content:''; position:absolute; left:.42rem; top:var(--axis); transform:translate(-50%,-50%); width:.54rem; height:.54rem; background:var(--paper); border:1.8px solid var(--brand); border-radius:50% }
+  .log-live section:first-of-type h2 button::before, .log-live h2 button[aria-expanded=true]::before { background:var(--brand) }
+  .log-live h2 button:hover { background:var(--soft); color:var(--brand-strong) }
+  .log-live h2 button:is(:hover,:focus-visible)::before { box-shadow:0 0 0 4px var(--active) }
+  .log-live h2 button::after { content:''; display:block; width:.45rem; height:.45rem; flex:none; margin:0 .3rem .17rem 0; border:solid var(--muted); border-width:0 1.6px 1.6px 0; transform:rotate(45deg) }
+  .log-live h2 button[aria-expanded=true]::after { transform:translateY(.2rem) rotate(225deg) }
+  #changelog.log-live ul.log-items { margin:0; padding:.25rem 1rem 1.4rem .7rem }
+  #changelog .log-skip, .log-live h2:has([aria-expanded=false])+.log-items { display:none!important }
+}
+@container log (max-width:38rem) {
+  .log-live h2 button { display:grid; grid-template-columns:max-content max-content minmax(0,1fr) max-content; gap:.3rem .66rem; font-size:1.02rem; padding:.7rem .36rem }
+  .log-live .log-meta { display:contents }
+  .log-live .log-meta time { font-size:.83rem; justify-self:start }
+  .log-live .log-new { grid-column:3; grid-row:1; justify-self:start; font-size:.72rem; padding-inline:.32rem }
+  .log-live .log-counts { grid-column:1/4; grid-row:2; margin:0; font-size:.8rem }
+  .log-live h2 button::after { grid-row:1/3; grid-column:4 }
+  .log-live .log-filters button { padding-inline:.65rem }
+  #changelog.log-live ul.log-items { padding-inline:.36rem }
+}
+@container log (max-width:22rem) {
+  .log-live .log-filters button { padding-inline:.48rem }
+  .log-live .log-toggle { padding-inline:.2rem }
+  .log-live .log-tools { font-size:.85rem }
+  .log-live h2 button { font-size:.93rem; column-gap:.44rem }
+  .log-live .log-meta time { font-size:.78rem }
+  .log-live .log-counts, #changelog .log-items li { gap:.6rem }
+}
+@media (max-width:1080px) {
+  .header-links a[data-top="changelog"] { display:none }
+}
+@media screen and (prefers-reduced-motion:no-preference) {
+  .log-live button, .log-live h2 button::before { transition:background-color .16s, color .16s, box-shadow .16s }
+  .log-live h2 button::after { transition:transform .22s cubic-bezier(.2,.75,.25,1) }
+  .log-live .log-items { animation:open-version .19s ease-out }
+  @keyframes open-version { from { opacity:0; transform:translateY(-3px) } }
+}
+@media print {
+  #changelog h2 { font-size:1.15rem; margin-bottom:.15rem }
+  #changelog .log-items li+li { margin-top:.26rem }
+  #changelog .log-meta { break-after:avoid-page }
+  #changelog section, #changelog section+section { margin-top:14px; padding-top:10px }
+  #changelog.log-live h2 button { display:flex; align-items:center; gap:.9rem; width:100% }
 }

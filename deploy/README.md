@@ -15,7 +15,7 @@
 useradd --system --user-group --no-create-home --shell /usr/sbin/nologin shuangti
 install -d -o root -g shuangti -m 0750 /opt/shuangti /var/lib/shuangti
 mkdir /opt/shuangti/v1
-cp -R server public manual /opt/shuangti/v1/
+cp -R server public manual package.json /opt/shuangti/v1/
 chown -R root:shuangti /opt/shuangti/v1
 chmod -R u=rwX,g=rX,o= /opt/shuangti/v1
 ln -s v1 /opt/shuangti/current
@@ -74,21 +74,23 @@ curl -fsS https://sync.example.org/api/config
 
 ## 5. 备份、停服与换版
 
-- 主控台进入「备份与操作记录」→「创建快照」。在 `/var/lib/shuangti/live/production/backups/` 找到对应的完整 `.sqlite` 文件。跳过 `.part`，不要单拷运行中的主库。每日按 UTC 自动备份，最近 14 份自动快照会保留，手动快照单独留存。
+- 主控台进入「备份与操作记录」→「创建快照」。在 `/var/lib/shuangti/live/production/backups/` 找到对应的完整 `.sqlite` 文件。跳过 `.part`，不要单拷运行中的主库。每日按 UTC 自动备份，保留最近 14 份自动快照。手动快照和升级前快照单独留存。
 - 将完成的快照加密备份到另一台受控设备，两端用 `sha256sum 文件名` 核对一致。定期做还原演练，检查磁盘余量。快照含账号、全部学期和原图，禁止放在网页、分发包或仓库里。
 - 换版前暂停写入，完成手动快照和异机核对。运行 `systemctl stop shuangti`，确认 `systemctl is-active shuangti` 返回 `inactive`。只需重开时执行 `systemctl start shuangti`。
 - 换版时在新版源码根目录执行下面一段，保留原程序和数据。以后每次选未用过的版本目录。重新做第 4 节核验后再允许写入。
 
 ```bash
 mkdir /opt/shuangti/v2 &&
-  cp -R server public manual /opt/shuangti/v2/ &&
+  cp -R server public manual package.json /opt/shuangti/v2/ &&
   chown -R root:shuangti /opt/shuangti/v2 &&
   chmod -R u=rwX,g=rX,o= /opt/shuangti/v2 &&
   ln -sfnT v2 /opt/shuangti/current &&
   systemctl start shuangti
 ```
 
-若换版失败，先停服，执行 `ln -sfnT v1 /opt/shuangti/current` 切回原程序。如数据库已变更，用下一节还原换版前快照，避免旧程序直接读新版库。
+新版服务首次打开旧库时，会在同一数据目录的 `production/backups/` 下保存一份 `upgrade-…sqlite`。它包含原图和全部学期的业务记录，清除登录会话、未用开通码及重试缓存。每次换版前预留至少一份完整快照和临时文件的空间。快照无法完成时服务停止升级，请检查日志、磁盘和目录权限。保留原有数据目录及服务配置。同版本重启不会重复生成升级快照。
+
+若换版失败，先停服，执行 `ln -sfnT v1 /opt/shuangti/current` 切回原程序。从 v2.1.0-beta.1 升级后，原版本会拒绝打开新版库。按下一节用原版本将换版前快照还原到空目录，核实后切换。原库留存，回退时不会带入快照之后的新记录。
 
 ## 6. 先还原到空目录，再切换
 

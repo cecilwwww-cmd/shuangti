@@ -17,18 +17,28 @@ const pdfPath=path.join(dist,pdf);
 if(!fs.existsSync(pdfPath))throw Error('请先用 tests/manual-browser.cjs 生成 '+pdf);
 const sums=path.join(downloads,'SHA256SUMS.txt');
 const entries=read(sums).trim().split(/\r?\n/).filter(row=>!row.endsWith('  '+pdf));
-if(entries.length!==6)throw Error('需要本次构建的全部六个系统安装包。');
+const patch='shuangti-teacher-update-v'+version+'.stupdate';
+const patchPath=path.join(downloads,patch);
+const sha256=hash(patchPath);
+if(entries.length!==7 || !entries.includes(sha256+'  '+patch))throw Error('需要本次构建的六个系统安装包和对应的教师端更新程序。');
+const {history}=require('./history.cjs');
+const feed={format:1,version,history:history.slice(0,12),teacher:{sha256,bytes:fs.statSync(patchPath).size}};
 fs.copyFileSync(pdfPath,path.join(downloads,pdf));
 entries.push(hash(pdfPath)+'  '+pdf);
 fs.writeFileSync(sums,entries.sort().join('\n')+'\n');
 
 const files=['index.html','home.html','download.html','home.css','manual.css','mark.svg',
-  'guide.js','manual.js','home.js','release.js'];
+  'history.js','guide.js','manual.js','home.js','release.js'];
 const images=['home','terms','boards','profile','chapters','qa','assessment','tasks','lead','admin'];
 for(const name of images) for(const palette of ['','-night'])files.push('images/'+name+palette+'.png');
 for(const mode of ['manual','site']){
   const folder=path.join(dist,mode);
   const output=new Set([...files,'guide.html','.nojekyll','images']);
+  if(mode==='site')output.add('updates.json');
+  if(mode==='site')for(const route of ['guide','download']){
+    output.add(route);
+    output.add(route+'/index.html');
+  }
   fs.mkdirSync(path.join(folder,'images'),{recursive:true});
   for(const rel of fs.readdirSync(folder,{recursive:true})){
     const local=String(rel).split(path.sep).join('/');
@@ -43,5 +53,8 @@ for(const mode of ['manual','site']){
   }
   execFileSync(process.execPath,[path.join(root,'tests','manual-release.cjs'),folder,'--require-images',
     '--downloads',downloads,...(mode==='site'?['--online']:[])],{stdio:'inherit'});
-  if(mode==='site')fs.writeFileSync(path.join(folder,'.nojekyll'),'');
+  if(mode==='site'){
+    fs.writeFileSync(path.join(folder,'.nojekyll'),'');
+    fs.writeFileSync(path.join(folder,'updates.json'),JSON.stringify(feed,null,2)+'\n');
+  }
 }

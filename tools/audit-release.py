@@ -123,7 +123,7 @@ def archive_source(name, vault):
         rel = name[len(PLUGIN):]
         if rel in {"runtime/node", "runtime/node.exe", "runtime/LICENSE"}:
             return ""
-        if rel in {"main.js", "manifest.json", "styles.css", "start.cjs", "flavor.json"}:
+        if rel in {"main.js", "manifest.json", "styles.css", "start.cjs", "upgrade.cjs", "updates.cjs", "program.json", "flavor.json"}:
             return "plugin/" + rel
         if rel.startswith(("server/", "manual/", "public/")) or rel in {"LICENSE", "THIRD_PARTY.md"}:
             return rel
@@ -164,8 +164,8 @@ class Audit:
         # This is the reviewed demo diagram in the user guide. Keep the general
         # ban on profile files, including any future replacement of this image.
         approved = {
-            "manual/images/profile.png": "2bfe519c78ffa38304f2f7e41705be693892d65a69b12c90286247e00b06a525",
-            "manual/images/profile-night.png": "a61520158415a90300a342fd00f016392c718a0e8968eca39f1217d5be333f93",
+            "manual/images/profile.png": "edf30dcbbc30b107af57e1bcde824bd9307f94dfb3207ac25aed717e612e9987",
+            "manual/images/profile-night.png": "91812179c59074c27cbcb226e9f7477b6f4a0dc4a9206d5e6234ed26eeabb7e1",
         }
         payload = read() if path in approved else None
         demo_diagram = payload is not None and hashlib.sha256(payload).hexdigest() == approved[path]

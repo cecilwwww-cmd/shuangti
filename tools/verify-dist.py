@@ -1,6 +1,8 @@
 """Verify installers against the source and the pinned, offline upstream cache."""
 import argparse
 import io
+import gzip
+import base64
 import json
 from pathlib import Path
 import struct
@@ -46,6 +48,7 @@ def check(file, edition, platform, base, runtime, cp):
         m=json.loads(base['manifest.json'])
         m['name']=build.EDITIONS[edition]
         expected[plugin+'manifest.json']=build.metadata(m)
+        expected[plugin+'program.json']=build.program_index({**base,'manifest.json':expected[plugin+'manifest.json']})
     with ZipFile(file) as archive:
         names=archive.namelist()
         require(len(names)==len(set(names)) and set(names)=={root+p for p in expected},'Unexpected file list')
@@ -79,6 +82,12 @@ def main():
             file=args.out/f'shuangti-{edition}-{platform}-v{build.VERSION}.zip'
             check(file,edition,platform,base,runtime,cp)
             filenames.add(file.name)
+    name=build.patch_filename()
+    filenames.add(name)
+    payload=json.loads(gzip.decompress((args.out/name).read_bytes()))
+    expected={'format':1,'version':build.VERSION,'runtime':build.NODE,
+              'files':{k:base64.b64encode(v).decode('ascii') for k,v in base.items()}}
+    require(payload==expected,'Invalid teacher program update')
     manual=f'shuangti-manual-v{build.VERSION}.pdf'
     if (args.out/manual).exists():
         filenames.add(manual)

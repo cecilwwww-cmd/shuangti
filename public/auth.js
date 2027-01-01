@@ -8,9 +8,10 @@ function entry(ctx,step,title,html,wide=false) {
   ${isAdminApp?'':`<ol class="steps">${steps.map((s,i)=>`<li class="${step===i?'current':step>i?'past':''}" ${i===step?'aria-current="step"':''}><span>${step>i?icon('check',15):i+1}</span>${s}</li>`).join('')}</ol>`}
   <h1>${E(title)}</h1>${html}
   </section>
-  <div class="entry-footer">${isAdminApp?'':back}${embedded&&new URLSearchParams(location.search).has('institution')?btn('monitor','返回本机','data-local','text'):''}${config.demo?'<span>仅含虚拟师生，资料保存在本机</span>':`<span>${E(location.host)}</span>`}${btn('network','连接机构','data-connect','text')}</div></main>`;
+  <div class="entry-footer">${isAdminApp?'':back}${embedded&&new URLSearchParams(location.search).has('institution')?btn('monitor','返回本机','data-local','text'):''}${config.demo?'<span>仅含虚拟师生，资料保存在本机</span>':`<span>${E(location.host)}</span>`}${btn('network','连接机构','data-connect','text')}${embedded&&!isAdminApp&&step===0?btn('package-open','软件更新','data-release','text'):''}</div></main>`;
   $('[data-help]').onclick=()=>visit('/manual/');
   $('[data-connect]').onclick=connection;
+  if($('[data-release]'))$('[data-release]').onclick=()=>hostCommand('release');
   if($('[data-local]'))$('[data-local]').onclick=()=>hostCommand('local');
   if($('[data-return]'))$('[data-return]').onclick=step===2?()=>ctx.signOut():()=>chooseRole(ctx);
 }

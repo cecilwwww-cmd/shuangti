@@ -21,6 +21,7 @@ const browserPath = [
 ].find(v=>v && fs.existsSync(v))
 const pageUrl = rel => new URL(rel,pathToFileURL(path.join(target,'index.html'))).href
 const website = fs.readFileSync(path.join(target,'index.html'),'utf8').includes('data-start="home"')
+const clean = fs.existsSync(path.join(target,'guide/index.html'))
 const front = website ? 'index.html' : 'home.html'
 const guide = website ? 'guide.html' : 'index.html'
 const imageKeys = [...fs.readFileSync(path.join(target,'guide.js'),'utf8').matchAll(/\bimg\('([\w-]+)'/g)].map(m=>m[1])
@@ -78,13 +79,30 @@ async function run(browser) {
   assert.notEqual(await page.locator('html').getAttribute('data-theme'),'dark')
   await page.goto(pageUrl(front))
   await remaining(page)
-  assert((await page.title()).includes('小黑板归档'))
+  assert.equal(await page.title(),'ShuangTi · 双提工作台')
+  assert.equal((await page.locator('h1 span').innerText()).trim(),'联席与主讲的共享工作台')
+  const rows=page.locator('.course-flow > a')
+  assert.equal(await rows.count(),4)
+  const first=rows.first()
+  const before=await first.evaluate(el=>getComputedStyle(el).backgroundColor)
+  await first.hover()
+  await page.waitForFunction(bg=>getComputedStyle(document.querySelector('.course-flow > a')).backgroundColor!==bg,before)
+  await page.mouse.move(1,1)
   await picture(page,'home')
   await ensureFits(page,'首页')
   const available=await page.evaluate(()=>Object.keys(window.ST_MANUAL.images))
   if(values['require-images']) assert.equal(available.length,expectedImages)
   if(available.includes('home')) {
     await checkPhoto(page,'.hero-photo img','home')
+    for (const id of ['boards','tasks']) {
+      const excerpt=page.locator('button[data-preview="'+id+'"]')
+      await excerpt.click()
+      await checkPhoto(page,'#viewer img',id)
+      if(id==='boards') await page.keyboard.press('Escape')
+      else await page.locator('#dismiss-photo').click()
+      await page.locator('#viewer').waitFor({state:'hidden'})
+      assert(await excerpt.evaluate(el=>document.activeElement===el))
+    }
     await page.locator('.hero-photo .photo').click()
     await checkPhoto(page,'#viewer img','home')
     await page.locator('#grow').click()
@@ -95,8 +113,10 @@ async function run(browser) {
     await page.locator('.hero-photo .photo').click()
     await checkPhoto(page,'#viewer img','home',true)
     await page.keyboard.press('Escape')
+    await page.locator('#viewer').waitFor({state:'hidden'})
     if (available.includes('admin')) {
-      await page.locator('.preview-tabs button').last().click()
+      await page.locator('.preview-tabs button').first().focus()
+      await page.keyboard.press('ArrowLeft')
       await checkPhoto(page,'#active-image img','admin',true)
     }
     await page.locator('#theme').click()
@@ -221,7 +241,7 @@ async function run(browser) {
     const url=route.request().url()
     if(!url.startsWith(base))return route.abort()
     const pathOnly=decodeURIComponent(new URL(url).pathname.slice('/shuangti/'.length))
-    const file=path.resolve(target,pathOnly ||'index.html')
+    const file=path.resolve(target,!pathOnly || pathOnly.endsWith('/') ? pathOnly+'index.html' : pathOnly)
     // 模拟站点仅漏传夜间图，原图仍可点击放大。
     if(pathOnly==='images/missing-night.png')return route.fulfill({status:404,contentType:'image/png',body:''})
     if(pathOnly==='release.js' && available.includes('home'))return route.fulfill({
@@ -242,12 +262,18 @@ async function run(browser) {
     await http.locator('#theme').click()
   }
   await http.locator('.hero-links a').nth(1).click()
-  await http.waitForURL(base+guide+'#start')
+  await http.waitForURL(base+(clean?'guide/':guide)+'#start')
   assert.equal(await http.locator('article h1').innerText(),'登录与激活')
   await http.locator('[data-top="install"]').click()
-  await http.waitForURL(base+'download.html')
+  await http.waitForURL(base+(clean?'download/':'download.html'))
+  await http.evaluate(()=>Object.defineProperty(navigator,'clipboard',{value:{writeText:async str=>{window.copied=str}}}))
+  await http.locator('.share-download').click()
+  assert.equal(await http.evaluate(()=>window.copied),clean ? base+'download/' : 'https://cecilwwww-cmd.github.io/shuangti/download/')
+  await http.evaluate(()=>{navigator.clipboard.writeText=async()=>{throw Error('offline')}})
+  await http.locator('.share-download').click()
+  assert.equal(await http.locator('.share-url').inputValue(),await http.evaluate(()=>window.copied))
   await http.locator('.brand').click()
-  await http.waitForURL(base+front)
+  await http.waitForURL(base+(clean?'':front))
   await http.locator('#open-search').click()
   await http.locator('#query').fill('邀请码')
   await http.locator('#hits a').first().click()
@@ -264,7 +290,8 @@ async function run(browser) {
     await slow.route('**/*',async route=>{
       const req=route.request().url()
       if(!req.startsWith(base))return route.abort()
-      const rel=decodeURIComponent(new URL(req).pathname.slice('/shuangti/'.length)) || 'index.html'
+      let rel=decodeURIComponent(new URL(req).pathname.slice('/shuangti/'.length)) || 'index.html'
+      if(rel.endsWith('/'))rel+='index.html'
       const file=path.resolve(target,rel)
       if(!file.startsWith(target+path.sep)||!fs.existsSync(file))return route.abort()
       if(rel==='images/home-night.png')await pending

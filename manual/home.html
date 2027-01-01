@@ -4,12 +4,13 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="color-scheme" content="light dark">
-  <meta name="description" content="双提工作台面向联席和主讲老师，使用 Obsidian 收小黑板、记答疑、看学情和跟进任务。下载 Windows、macOS 教师端与独立主控台。">
-  <title>双提工作台 · 小黑板归档与教学协作</title>
+  <meta name="description" content="ShuangTi 双提工作台面向联席和主讲老师，使用 Obsidian 收小黑板、记答疑、看学情和跟进任务。下载 Windows、macOS 教师端与独立主控台。">
+  <title>ShuangTi · 双提工作台</title>
   <link rel="icon" href="mark.svg" type="image/svg+xml">
   <link rel="stylesheet" href="manual.css">
   <link rel="stylesheet" href="home.css">
   <script src="release.js"></script>
+  <script src="history.js" defer></script>
   <script src="guide.js" defer></script>
   <script src="manual.js" defer></script>
   <script src="home.js" defer></script>
@@ -22,40 +23,83 @@
     <main id="reading" tabindex="-1">
       <section class="welcome">
         <div class="copy">
-          <h1>小黑板归档<br>与教学协作</h1>
-          <p>联席拖入全班小黑板，系统按分工归入学生档案。主讲打开同一份档案，看原题、发任务、跟进订正。</p>
+          <h1>
+            <svg class="wordmark" viewBox="0 0 455 103" role="img" aria-label="ShuangTi" xmlns="http://www.w3.org/2000/svg">
+              <title>ShuangTi</title>
+              <g fill="currentColor" fill-rule="evenodd">
+                <path d="M2 64 13 55C17 62 25 66 34 66C41 66 46 63 46 58C46 52 40 51 29 48C14 44 5 39 5 26C5 13 16 4 32 4C44 4 54 9 60 17L49 26C45 21 39 17 31 17C24 17 20 20 20 25C20 30 25 32 37 35C51 38 61 43 61 57C61 71 50 80 33 80C19 80 8 74 2 64Z"/>
+                <path d="M69 3H84V32C87.5 27 93.5 24 101 24C113 24 121 32.5 121 46V79H106V49C106 41 102 37 95.5 37S84 42 84 50V79H69Z"/>
+                <path d="M131 25H146V55C146 63 149.5 67 156.5 67S168 62 168 54V25H183V79H168V72C164 77 158 80 151 80C138 80 131 71.5 131 58Z"/>
+                <path d="M191 52C191 36 202 24 217 24C224 24 230 27 233 32V25H248V79H233V72C230 77 224 80 217 80C202 80 191 68 191 52ZM206 52C206 61 212 67 220 67S234 61 234 52S228 37 220 37S206 43 206 52Z"/>
+                <path d="M259 25H274V32C278 27 284 24 291 24C304 24 311 32.5 311 46V79H296V49C296 41 292 37 285.5 37S274 42 274 50V79H259Z"/>
+                <path d="M319 51C319 36 330 24 345 24C352 24 358 27 361 32V25H376V75C376 93 363 102 346 102C335 102 326 98 320 92L328 82C333 87 339 89.5 346 89.5C355 89.5 361 84.5 361 76V70C357 75 351 78 344 78C330 78 319 66 319 51ZM334 51C334 59 340 65 348 65S362 59 362 51S356 37 348 37S334 43 334 51Z"/>
+                <path d="M371 5H429V19H408V79H392V19H371ZM437 26H452V79H437Z"/>
+              </g>
+              <path class="leaf" d="M433 4C440 4 443 7 443.6 12V20C438 19 433 16 433 10ZM455 1C447.5 2 445.5 7 445.5 13V20C452.5 18 455 14 455 7Z"/>
+            </svg>
+            <span>联席与主讲的共享工作台</span>
+          </h1>
+          <p class="intro">联席收小黑板、记答疑，主讲看原题、跟进订正。<br class="wide-break">接入机构服务后，两位老师实时共享学生档案。</p>
           <div class="hero-links">
             <a class="primary-link" href="download.html">下载与安装</a>
             <a href="index.html#start">快速入门</a>
             <a href="index.html#update">更新说明</a>
           </div>
-          <p class="platform">Windows 和 macOS　·　用 Obsidian 桌面版打开</p>
+          <p class="platform">支持 Windows 与 macOS<span aria-hidden="true"> · </span>使用 Obsidian 打开</p>
         </div>
-        <figure data-image="home" class="hero-photo">
-          <button class="photo" type="button" aria-label="放大联席工作台" data-alt="联席工作台里的个人待办、收到的任务和学习记录"></button>
-        </figure>
+        <div class="demo-stack" role="group" aria-label="双提界面预览">
+          <figure data-image="home" class="hero-photo">
+            <button class="photo" type="button" aria-label="放大联席工作台" aria-haspopup="dialog" data-alt="联席工作台里的个人待办、收到的任务和学习记录"></button>
+          </figure>
+          <button class="excerpt example-board" type="button" data-preview="boards" aria-haspopup="dialog" aria-label="查看小黑板收集池" hidden>
+            <span class="sheet">
+              <svg class="incline" viewBox="0 0 82 56" fill="none" aria-hidden="true">
+                <path d="M6 48 73 20V48Z" fill="currentColor" opacity=".09"/>
+                <g stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.7">
+                  <path d="M5 48H76M7 48 73 20V48"/>
+                  <path d="M17 44Q19 45.5 19 48"/>
+                  <g transform="translate(37 35.5) rotate(-22.6)">
+                    <rect x="-11" y="-16" width="22" height="16" rx="1.7" fill="var(--tile)"/>
+                    <path class="force" d="M0 -8H33m-5 -4 5 4-5 4" stroke-width="2.2"/>
+                    <circle cy="-8" r="1.35" fill="currentColor"/>
+                  </g>
+                </g>
+              </svg>
+              <span class="sheet-text"><small>第 16 讲 · 小黑板</small><strong>静摩擦力的方向</strong></span>
+            </span>
+          </button>
+          <button class="excerpt example-result" type="button" data-preview="tasks" aria-haspopup="dialog" aria-label="查看订正任务与反馈" hidden>
+            <span class="sheet">
+              <svg class="checked" viewBox="0 0 32 32" fill="none" aria-hidden="true">
+                <circle cx="16" cy="16" r="16" fill="currentColor" opacity=".12"/>
+                <path d="m9.5 16 4.5 4.5 8.6-9" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" pathLength="1"/>
+              </svg>
+              <span class="sheet-text"><strong>小禾的订正反馈</strong><small>能独立判断静摩擦力的方向了。</small></span>
+            </span>
+          </button>
+        </div>
       </section>
       <section class="course-flow" aria-label="从课堂作答到任务反馈">
-        <div>
+        <a href="index.html#boards">
           <h2>收小黑板</h2>
-          <p>从 ClassIn 导出文件夹或 ZIP。拖入后核对重名和未匹配的图片。</p>
-          <a href="index.html#boards">如何整批归档</a>
-        </div>
-        <div>
-          <h2>留存答疑</h2>
-          <p>粘贴企业微信截图。回到档案，按讲次查看原图、讲评和订正。</p>
-          <a href="index.html#qa">记录一次答疑</a>
-        </div>
-        <div>
-          <h2>同步给主讲</h2>
-          <p>连接同一机构后，主讲可查本班学情。学生和分工由主控台维护。</p>
-          <a href="index.html#sync">设置跨电脑同步</a>
-        </div>
-        <div>
+          <p>拖入 ClassIn 文件夹或 ZIP，系统按分工自动归档。重名和没匹配上的图片留给你确认。</p>
+          <span>批量归档</span>
+        </a>
+        <a href="index.html#qa">
+          <h2>记答疑</h2>
+          <p>粘贴企业微信截图，保存学生的问题和讲解。下次打开档案，就能回看当时的原图。</p>
+          <span>记录一次答疑</span>
+        </a>
+        <a href="index.html#sync">
+          <h2>共享学情</h2>
+          <p>接入同一套机构服务，主讲就能看到自己班级的学生档案。分班和调班由主控台统一管理。</p>
+          <span>设置跨电脑同步</span>
+        </a>
+        <a href="index.html#assign">
           <h2>跟进订正</h2>
-          <p>主讲指派任务，联席在待办下方收到提醒。提交反馈后，主讲就能查到。</p>
-          <a href="index.html#assign">任务发给谁</a>
-        </div>
+          <p>主讲把任务发给负责的联席。联席在个人待办下方收到提醒，提交反馈后，主讲就能看到。</p>
+          <span>布置与跟进任务</span>
+        </a>
       </section>
       <section id="showroom" hidden>
         <div class="preview-head">

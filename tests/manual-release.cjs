@@ -85,7 +85,18 @@ async function main() {
     // 生成独立首页和手册入口。本地文件及 /项目名/ 子路径均可使用。
     const template = fs.readFileSync(path.join(dir,'index.html'),'utf8')
     const intro = template.includes('data-start="intro"') ? template : fs.readFileSync(path.join(dir,'guide.html'),'utf8')
-    const landing = fs.readFileSync(path.join(dir,'home.html'),'utf8').replaceAll('href="index.html#','href="guide.html#')
+    let landing = fs.readFileSync(path.join(dir,'home.html'),'utf8').replaceAll('href="index.html#','href="guide.html#')
+    if (online) {
+      manifest.cleanUrls = true
+      landing = landing.replaceAll('href="guide.html#','href="guide/#').replaceAll('href="download.html"','href="download/"')
+      // 只调整目录入口的静态资源，保留本页锚点和所有旧文件入口。
+      const install = fs.readFileSync(path.join(dir,'download.html'),'utf8')
+      for (const [route,html] of [['guide',intro],['download',install]]) {
+        const nested = html.replace(/((?:href|src)=")(?=[\w.-]+\.(?:svg|css|js)")/g,'$1../')
+        fs.mkdirSync(path.join(dir,route),{recursive:true})
+        fs.writeFileSync(path.join(dir,route,'index.html'),nested)
+      }
+    }
     fs.writeFileSync(path.join(dir,'guide.html'),intro)
     fs.writeFileSync(path.join(dir,'index.html'),landing)
     fs.writeFileSync(path.join(dir,'home.html'),landing)

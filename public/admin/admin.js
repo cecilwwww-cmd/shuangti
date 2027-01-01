@@ -443,7 +443,7 @@ function logs(ctx,page) {
   }
   page.innerHTML=heading('备份与操作记录',mainButton('snapshot','创建快照','archive'))+
    `<section class="card ad-panel"><h2>数据快照</h2>
-    <p class="ad-sub">${ctx.config.demo?'体验库仅提供手动快照。':'每天自动保存，保留最近 14 份。手动快照单独留存。'}快照保存在服务端，包含全部学期及原图。</p>
+    <p class="ad-sub">${ctx.config.demo?'体验库提供手动及升级前快照。':'每天自动保存，保留最近 14 份。手动及升级前快照单独留存。'}快照保存在服务端，包含全部学期及原图。</p>
     <div data-copies aria-live="polite"><p class="ad-hint">正在读取…</p></div></section>
     <section class="card ad-panel ad-history"><div class="between wrap"><h2>操作记录</h2>
     <small>全机构 · 最近 ${s.audit?.length||0} 条</small></div>
@@ -451,7 +451,7 @@ function logs(ctx,page) {
   const output=$('[data-copies]',page);
   ctx.api('/api/backups').then(({backups})=>{
     if(!output.isConnected)return;
-    const item=b=>`<div class="ad-copy"><span>${tag(b.name.startsWith('auto-')?'自动':'手动','quiet')}
+    const item=b=>`<div class="ad-copy"><span>${tag(b.name.startsWith('auto-')?'自动':b.name.startsWith('upgrade-')?'升级前':'手动','quiet')}
       ${E(stamp(b.createdAt))} · ${E(bytes(b.size))}</span><small>${E(b.name)}</small></div>`;
     output.innerHTML=backups.slice(0,3).map(item).join('')+(backups.length>3?
       `<details><summary>另外 ${backups.length-3} 份快照</summary>${backups.slice(3).map(item).join('')}</details>`:'')

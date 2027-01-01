@@ -129,7 +129,8 @@ async function run(browser) {
   await picture(page,'search')
   await page.keyboard.press('Enter')
   await page.waitForURL(pageUrl(guide+'#term/history'))
-  assert.equal(await page.locator('#reading h1').innerText(),'学期与历史档案')
+  // hashchange 在 URL 变化之后才触发。等目标章节挂载，避免读到上一个标题。
+  assert.equal(await page.locator('#reading article#term h1').innerText(),'学期与历史档案')
   await remaining(page)
   const position = await page.evaluate(()=>scrollY)
   const checkChapter = async () => {

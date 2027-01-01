@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="双提工作台">
+  <rect width="40" height="40" rx="10" fill="#fff"/>
+  <path d="M6 12Q12 11 19 16V34Q13 29 6 30Z" fill="#0a568e"/>
+  <path d="M34 12Q28 11 21 16V34Q27 29 34 30Z" fill="#2d91cf"/>
+  <path d="M10 6q8 0 9 7-8-1-9-7m20 0q-8 0-9 7 8-1 9-7" fill="#106aa4"/>
+</svg>

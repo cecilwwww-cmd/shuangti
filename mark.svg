@@ -1,6 +1,5 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" role="img" aria-label="双提工作台">
-  <rect width="40" height="40" rx="10" fill="#fff"/>
-  <path d="M6 12Q12 11 19 16V34Q13 29 6 30Z" fill="#0a568e"/>
-  <path d="M34 12Q28 11 21 16V34Q27 29 34 30Z" fill="#2d91cf"/>
-  <path d="M10 6q8 0 9 7-8-1-9-7m20 0q-8 0-9 7 8-1 9-7" fill="#106aa4"/>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 44 44" role="img" aria-label="双提工作台">
+  <rect width="44" height="44" rx="12" fill="#135fd1"/>
+  <path fill="#ffffff" d="M7 14c5.7 0 10.2 1.7 14 5.1v17C17 33 12.4 31.4 7 31Zm5-6.7c5.5.2 8.4 3 9 8.1-5-.3-8.4-3.3-9-8.1Z"/>
+  <path fill="#a2d9ff" d="M37 14c-5.7 0-10.2 1.7-14 5.1v17C27 33 31.6 31.4 37 31ZM33 5.6c-6 .6-9.5 4.2-10 9.8 5.7-.6 9.2-4.2 10-9.8Z"/>
 </svg>

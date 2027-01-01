@@ -1,38 +1,83 @@
 /* 官网沿用手册的纸色、字体和导航。 */
-:root { --home-max: 1240px }
+:root {
+  --home-max:1240px;
+  --tile:#fffefa;
+  --sheet-shadow:0 16px 34px -13px rgba(51,47,28,.22),0 2px 7px rgba(45,48,32,.065);
+  --hover-shadow:0 22px 38px -12px rgba(51,47,28,.23),0 4px 9px rgba(45,48,32,.07);
+  --ease-out:cubic-bezier(.18,.8,.2,1);
+}
+:root[data-theme=dark] {
+  --tile:#1a3044;
+  --sheet-shadow:0 16px 30px -12px #0008,0 1px 5px #0004;
+  --hover-shadow:0 23px 38px -10px #0009,0 3px 10px #0004;
+}
 .identity { background:transparent; border:0; padding-left:0 }
 .header-body { padding-inline:0 }
 .head-inner { width:min(calc(100% - 96px),var(--home-max)); grid-template-columns:205px 1fr; max-width:none }
 #top .tools { margin-left:0 }
 .layout::before, .head-inner::before { display:none }
-.layout { margin:auto; display:block; width:min(calc(100% - 96px),var(--home-max)); padding-right:0 }
+.layout { margin:auto; display:block; width:min(calc(100% - 96px),var(--home-max)); padding-inline:0 }
 #reading { width:100%; max-width:none; margin:0; padding:0 }
 #sidebar { display:none }
-.welcome { display:grid; grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); align-items:center; gap:60px; padding:82px 0 72px }
-.welcome.no-photo { display:block; padding-block:82px }
+
+/* 英文字标和产品实景 */
+.welcome { display:grid; grid-template-columns:minmax(0,.86fr) minmax(0,1.14fr); align-items:center; gap:clamp(36px,4.2vw,70px); padding:clamp(48px,4.2vw,64px) 0 clamp(46px,4vw,64px) }
+.welcome.no-photo, .welcome:not(:has(.hero-photo)) { display:block; padding-block:78px }
+.no-photo .demo-stack, .demo-stack:not(:has(.hero-photo)) { display:none }
 .no-photo .copy { max-width:43rem }
-.no-photo h1 br { display:none }
-.welcome h1 { font-size:3.44rem; line-height:1.18; font-weight:740; letter-spacing:-.035em; text-wrap:balance }
-.copy p { color:var(--muted); font-size:1.1025rem; margin-block:22px 0; line-height:1.88; max-width:27em; text-wrap:pretty }
-p.platform { color:var(--muted); font-size:.885rem; margin-top:17px }
-.hero-links { display:flex; flex-wrap:wrap; gap:10px; margin-top:30px }
-.hero-links a { display:inline-flex; align-items:center; gap:8px; padding:10px 20px; border-radius:9px; font-size:.95rem; font-weight:620; background:var(--soft); color:var(--body); text-decoration:none }
-.hero-links a:hover { color:var(--brand); background:var(--active) }
+.wordmark { display:block; margin:0 0 13px -1px; width:min(83%,clamp(280px,25.5vw,372px)); color:var(--ink) }
+.wordmark .leaf { fill:var(--brand) }
+.welcome h1 { font-size:clamp(1.625rem,2.2vw,2.025rem); line-height:1.4; letter-spacing:-.025em; font-weight:700 }
+.copy p { color:var(--muted); line-height:1.88; text-wrap:pretty }
+.copy .intro { font-size:1.075rem; margin-top:18px; max-width:28em }
+.copy .platform { font-size:.88rem; margin-top:16px; line-height:1.6 }
+.platform span { padding:0 .3em }
+.hero-links { display:flex; flex-wrap:wrap; gap:10px; margin-top:27px }
+.hero-links a { display:inline-flex; align-items:center; gap:8px; padding:10px 20px; min-height:45px; border-radius:9px; font-size:.95rem; font-weight:620; background:var(--soft); color:var(--body); text-decoration:none }
 .hero-links .primary-link { background:var(--action); color:white }
-.hero-links .primary-link:hover { background:var(--action-hover); color:white }
-.hero-photo { margin:0 }
-.hero-photo .photo { border:0; background:none; box-shadow:0 12px 35px rgba(90,76,48,.14) }
-.hero-photo .ic { width:26px; height:26px }
-.course-flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:31px 0 34px; margin-bottom:70px; border-block:1px solid var(--line); counter-reset:step }
-.course-flow div { padding:0 28px; display:flex; flex-direction:column; gap:10px }
-.course-flow div:first-child { padding-left:0 }
-.course-flow div:last-child { padding-right:0 }
-.course-flow div+div { border-left:1px solid var(--line) }
-.course-flow h2 { font-size:1.115rem; font-weight:680; line-height:1.55; display:flex; gap:10px; align-items:baseline }
-.course-flow h2::before { counter-increment:step; content:counter(step,decimal-leading-zero); color:var(--brand); font-size:.84em; font-variant-numeric:tabular-nums }
-.course-flow p, .getting-started p { color:var(--muted); font-size:.952rem; line-height:1.85; text-wrap:pretty }
-.course-flow a, .getting-started a { display:inline-flex; align-items:center; gap:6px; align-self:start; justify-self:start; width:fit-content; line-height:1.5; font-size:.926rem; margin-top:auto; text-decoration:none; padding-top:6px; white-space:nowrap }
-.course-flow a:hover, .getting-started a:hover, footer a:hover { text-decoration:underline }
+.hero-links a:is(:hover,:focus-visible) { color:var(--brand-strong); background:var(--active) }
+.hero-links .primary-link:is(:hover,:focus-visible) { background:var(--action-hover); color:white }
+.hero-links a:active { box-shadow:inset 0 2px 5px rgba(18,35,65,.15) }
+
+/* 从小黑板到订正。按钮的点击区域不随浮层移动。 */
+.demo-stack { position:relative; isolation:isolate; padding-block:38px 36px; container-type:inline-size }
+.hero-photo { margin:0 5.4% }
+.hero-photo .photo { border:0; background:none; overflow:visible; -webkit-tap-highlight-color:transparent }
+.hero-photo picture, .hero-photo .photo>img { overflow:hidden; border-radius:12px; box-shadow:var(--sheet-shadow) }
+.hero-photo .photo .ic { width:28px; height:28px; box-shadow:0 1px 5px #0001 }
+.excerpt { position:absolute; z-index:1; display:block; max-width:92%; cursor:zoom-in; border-radius:14px; text-align:left; color:var(--ink) }
+.example-board { right:0; top:0 }
+.example-result { left:0; bottom:0 }
+.sheet { display:flex; align-items:center; gap:14px; padding:14px 21px 14px 16px; border-radius:14px; box-shadow:var(--sheet-shadow); background:var(--tile) }
+.sheet-text { display:grid; gap:4px; text-align:left }
+.sheet small { display:block; color:var(--muted); line-height:1.5; font-size:.8125rem }
+.sheet strong { font-weight:650; line-height:1.45; font-size:1rem; letter-spacing:-.01em }
+.incline { flex:none; width:70px; color:var(--brand); background:var(--active); border-radius:8px }
+.checked { flex:none; width:34px; color:var(--brand) }
+.hero-photo .photo:focus-visible,.excerpt:focus-visible { border-radius:14px; outline-offset:5px }
+.excerpt:is(:hover,:focus-visible) strong { color:var(--brand) }
+.hero-photo .photo:is(:hover,:focus-visible) .ic { background:var(--action); color:white; opacity:1 }
+.excerpt:active .sheet, .hero-photo .photo:active picture { box-shadow:0 7px 17px -7px #172a4735 }
+#viewer[open] { animation:none }
+#viewer .pan { align-items:stretch }
+#viewer .pan:empty { place-content:center }
+
+/* 四个连续的教学步骤共用一条基线，整块均可进入手册。 */
+.course-flow { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); margin-bottom:70px; border-block:1px solid var(--line); counter-reset:step }
+.course-flow a { display:flex; flex-direction:column; position:relative; padding:24px clamp(19px,1.8vw,26px) 27px; color:inherit; text-decoration:none; counter-increment:step }
+.course-flow a + a { border-inline-start:1px solid var(--line) }
+.course-flow a::before { content:''; position:absolute; inset:-1px 0 auto; height:3px; background:var(--brand); opacity:0; transform-origin:left; pointer-events:none }
+.course-flow h2 { font-size:1.125rem; font-weight:680; line-height:1.55 }
+.course-flow h2::before { display:block; color:var(--brand); content:counter(step,decimal-leading-zero); font-size:.82rem; font-weight:680; font-variant-numeric:tabular-nums; margin-bottom:8px; letter-spacing:.025em }
+.course-flow p, .getting-started p { color:var(--muted); font-size:.96875rem; line-height:1.8; text-wrap:pretty }
+.course-flow p { margin:9px 0 19px }
+.course-flow a>span, .getting-started a { display:inline-flex; align-items:center; gap:6px; align-self:start; justify-self:start; width:fit-content; line-height:1.5; font-size:.92rem; font-weight:600; margin-top:auto; text-decoration:none; white-space:nowrap }
+.course-flow a>span { color:var(--muted) }
+.course-flow a:is(:hover,:focus-visible,:active) { background:var(--rail) }
+.course-flow a:is(:hover,:focus-visible,:active)::before { opacity:1 }
+.course-flow a:is(:hover,:focus-visible,:active)>span { color:var(--brand) }
+.course-flow a:focus-visible { outline:2px solid var(--focus); outline-offset:-2px; border-radius:0 }
+.getting-started a:hover, footer a:hover { text-decoration:underline }
 .preview-head { display:flex; align-items:center; gap:16px; justify-content:space-between; flex-wrap:wrap; margin-bottom:21px }
 .preview-head h2, .getting-started h2 { font-size:1.7rem; font-weight:710 }
 .preview-tabs { display:flex; align-items:center; gap:19px; flex-wrap:wrap; color:var(--muted); font-size:.95rem }
@@ -45,31 +90,68 @@ p.platform { color:var(--muted); font-size:.885rem; margin-top:17px }
 .getting-started { margin:76px 0 56px; padding-top:44px; display:flex; align-items:center; justify-content:space-between; gap:35px; border-top:1px solid var(--line) }
 .getting-started div { margin-right:auto; max-width:40rem }
 .getting-started p { font-size:1rem; margin-top:12px }
-.getting-started a { align-self:center; font-weight:600; margin-top:0; padding-top:0 }
+.getting-started a { align-self:center; font-weight:600; margin-top:0 }
 footer { display:flex; align-items:center; font-size:.875rem; color:var(--muted); gap:20px; padding:30px 0; border-top:1px solid var(--line); flex-wrap:wrap }
 footer a { text-decoration:none; color:var(--muted) }
 footer span { margin-right:auto }
+/* 动效分两层，浮出示例后停下，只有操作时才再次移动。 */
+@media screen and (prefers-reduced-motion:no-preference) {
+  .hero-photo { animation:desk-open .52s var(--ease-out) backwards; transform-origin:50% 58% }
+  .excerpt { animation:unfold .55s var(--ease-out) backwards }
+  .example-board { --x:-22px; --y:26px; --angle:-1.6deg; animation-delay:.16s; transform-origin:18% 92% }
+  .example-result { --x:26px; --y:-18px; --angle:1.6deg; animation-delay:.32s; transform-origin:90% 8% }
+  .checked path { animation:write-check .28s ease-out .55s backwards }
+  .hero-photo picture, .sheet, .hero-photo .photo .ic { transition:transform .28s var(--ease-out),box-shadow .25s ease-out,background-color .15s,color .15s }
+  .hero-links a, .sheet strong, .course-flow a, .course-flow a>span, .preview-tabs button, .icon-btn, #open-search { transition:background-color .155s ease-out,color .155s ease-out }
+  .course-flow a::before { transform:scaleX(.18); transition:opacity .15s,transform .28s var(--ease-out) }
+  .course-flow a:is(:hover,:focus-visible,:active)::before { transform:scaleX(1) }
+  .course-flow .ic, .getting-started .ic { transition:transform .2s var(--ease-out) }
+  .course-flow a:is(:hover,:focus-visible)>span .ic, .getting-started a:hover .ic { transform:translateX(4px) }
+  .preview-tabs button[aria-pressed=true]::after { animation:underline .2s var(--ease-out) }
+  #viewer[open]::backdrop { animation:veil .23s ease-out }
+  #viewer[open] .viewer-head { animation:veil .21s ease-out }
+  #viewer.closing .viewer-head { opacity:0; transition:opacity .12s ease }
+  #viewer.closing::backdrop { opacity:0; transition:opacity .16s ease }
+  @keyframes desk-open { from { opacity:.2; transform:translateY(14px) scale(.93) } }
+  @keyframes unfold { from { opacity:0; transform:translate(var(--x),var(--y)) scale(.83) rotate(var(--angle)) } }
+  @keyframes write-check { from { stroke-dasharray:1; stroke-dashoffset:1 } to { stroke-dasharray:1; stroke-dashoffset:0 } }
+  @keyframes underline { from { transform:scaleX(.3) } }
+  @keyframes veil { from { opacity:0 } }
+}
+@media screen and (hover:hover) and (prefers-reduced-motion:no-preference) {
+  .excerpt:hover .sheet { transform:translateY(-5px); box-shadow:var(--hover-shadow) }
+  .hero-photo .photo:hover picture { transform:translateY(-4px); box-shadow:var(--hover-shadow) }
+  .hero-photo .photo:hover .ic { transform:translateY(-4px) }
+  .excerpt:active .sheet, .hero-photo .photo:active picture { transform:translateY(-1px) scale(.995) }
+}
 @media (max-width:1200px) {
   .head-inner, .layout { width:calc(100% - 80px) }
   .head-inner { grid-template-columns:184px 1fr }
-  .welcome { gap:32px; padding:60px 0 54px }
-  .welcome h1 { font-size:3rem }
-  .course-flow div { padding-inline:19px }
+  .welcome { gap:32px; padding:47px 0 }
+  .wordmark { max-width:76% }
+  .course-flow a { padding-inline:19px }
   .course-flow { margin-bottom:53px }
-  .hero-links a { padding:10px 15px }
-  .copy p { font-size:1rem }
+  .hero-links a { padding:9px 15px }
+  .copy .intro { font-size:1rem }
   .copy .platform { font-size:.85rem }
+  .sheet { gap:11px; padding:12px 16px 12px 13px }
+  .sheet strong { font-size:.93rem }
+  .incline { width:60px }
+  .checked { width:30px }
 }
-@media (max-width:960px) {
+@media (max-width:1000px) {
   .head-inner, .layout { width:calc(100% - 60px) }
-  .course-flow { grid-template-columns:1fr 1fr; row-gap:32px }
-  .course-flow div:nth-child(odd) { padding-left:0; padding-right:25px; border-left:none }
-  .course-flow div:nth-child(even) { padding-right:0; padding-left:25px }
-  .welcome { grid-template-columns: .95fr 1.05fr; padding:41px 0; gap:19px }
-  .welcome h1 { font-size:2.6rem }
-  .hero-links { margin-top:18px; gap:5px }
-  .hero-links a { padding:9px 11px; font-size:.9rem }
-  .copy p { margin-top:14px }
+  .course-flow { grid-template-columns:1fr 1fr }
+  .course-flow a:nth-child(odd) { border-left:none }
+  .course-flow a:nth-child(n+3) { border-top:1px solid var(--line) }
+  .welcome { grid-template-columns:.94fr 1.06fr; padding:40px 0; gap:20px }
+  .welcome h1 { font-size:1.5rem }
+  .wordmark { max-width:73%; margin-bottom:10px }
+  .hero-links { margin-top:18px; gap:6px }
+  .hero-links a { padding:9px 11px; font-size:.9rem; min-height:42px }
+  .copy .intro { margin-top:13px }
+  .wide-break { display:none }
+  .copy .platform { margin-top:12px; font-size:.81rem }
   .preview-tabs { gap:12px; font-size:.89rem }
 }
 @media (max-width:860px) {
@@ -81,24 +163,38 @@ footer span { margin-right:auto }
 }
 @media (max-width:760px) {
   .head-inner { padding-left:8px }
-  .welcome { display:block; padding:40px 0 39px }
-  .welcome h1 { font-size:2.33rem; line-height:1.3 }
-  .welcome h1 br { display:none }
-  .hero-photo { margin-top:32px }
-  .hero-links { gap:10px; margin-top:22px }
+  .welcome { display:block; padding:39px 0 42px }
+  .welcome h1 { font-size:clamp(1.35rem,4.7vw,1.8rem) }
+  .wordmark { width:clamp(222px,54vw,310px); max-width:88%; margin-bottom:9px }
+  .hero-links { gap:10px; margin-top:20px }
   .hero-links a { padding:10px 18px }
+  .demo-stack { margin:32px auto 0; max-width:600px }
   .preview-head { gap:12px }
   .preview-tabs { row-gap:2px }
 }
+@container (max-width:500px) {
+  .sheet { padding:10px 13px; gap:10px; border-radius:11px }
+  .sheet small { font-size:.75rem; line-height:1.45 }
+  .sheet strong { font-size:.875rem }
+  .sheet-text { gap:2px }
+  .incline { width:52px }
+  .checked { width:26px }
+  .hero-photo .photo .ic { padding:4px; width:24px; height:24px; right:6px; bottom:6px }
+}
 @media (max-width:560px) {
   .layout { width:calc(100% - 40px) }
-  .welcome h1 { font-size:2.05rem; letter-spacing:-.03em }
+  .welcome { padding:32px 0 36px }
+  .copy .intro { line-height:1.75; font-size:.9625rem }
   .hero-links { gap:6px }
   .hero-links a { padding:9px 13px; font-size:.9rem }
   .hero-links .primary-link { gap:5px }
-  .course-flow { display:block; padding:0; margin-bottom:42px }
-  .course-flow div:nth-child(n) { padding:22px 0; border-left:0; gap:6px }
-  .course-flow div+div { border-top:1px solid var(--line) }
+  .demo-stack { padding-block:39px 42px }
+  .hero-photo { margin-inline:3.25% }
+  .course-flow { display:block; margin-bottom:42px }
+  .course-flow a:nth-child(n) { padding:20px 14px; border-left:0 }
+  .course-flow a+a { border-top:1px solid var(--line) }
+  .course-flow h2::before { display:inline; margin-right:12px }
+  .course-flow p { font-size:.93rem; margin-block:7px 13px }
   .preview-tabs { justify-content:space-between; gap:5px 16px; flex-wrap:nowrap; overflow-x:auto; max-width:100%; text-wrap:nowrap }
   .preview-head h2, .getting-started h2 { font-size:1.45rem }
   .preview-head { margin-bottom:16px }
@@ -108,17 +204,20 @@ footer span { margin-right:auto }
 }
 @media (max-width:365px) {
   .layout { width:calc(100% - 32px) }
-  .welcome h1 { font-size:1.88rem }
   .hero-links a { padding:9px; font-size:.865rem }
   .primary-link .ic { display:none }
+  .copy .platform { font-size:.77rem }
+  .platform span { padding:0 }
+  .example-result small { max-width:16em }
 }
 @media print {
-  .welcome h1 { font-size:2rem }
-  .hero-links, .preview-tabs, .header-body, .getting-started a, footer { display:none }
+  .welcome h1 { font-size:1.6rem }
+  .wordmark { width:180px }
+  .hero-links, .preview-tabs, .header-body, .getting-started a, footer, .excerpt { display:none }
   .welcome { display:block; padding-block:0 }
-  .welcome h1 br { display:none }
-  .hero-photo .photo { box-shadow:none }
-  .course-flow { display:grid; grid-template-columns:1fr 1fr; break-inside:avoid; padding-block:22px; margin:24px 0; row-gap:20px }
-  .course-flow div:nth-child(n) { padding:0 8px; border:0 }
+  .demo-stack { padding:16px 0 0 }
+  .hero-photo picture,.hero-photo .photo>img { box-shadow:none }
+  .course-flow { display:grid; grid-template-columns:1fr 1fr; break-inside:avoid; margin:24px 0 }
+  .course-flow a:nth-child(n) { padding:15px; border:0 }
   #showroom { break-before:page }
 }

@@ -19,7 +19,13 @@
   pictures(hero)
   if (!hero.querySelector('figure')) hero.classList.add('no-photo')
   document.querySelector('.primary-link').insertAdjacentHTML('afterbegin',icon('download',18))
-  for (const link of document.querySelectorAll('.course-flow a, .getting-started a')) link.insertAdjacentHTML('beforeend',icon('next',16))
+  for (const link of document.querySelectorAll('.course-flow a > span, .getting-started a')) link.insertAdjacentHTML('beforeend',icon('next',16))
+  for (const button of hero.querySelectorAll('[data-preview]')) {
+    const entry = sections.find(([id])=>id===button.dataset.preview)
+    if (!entry || !tools.preview) continue
+    button.hidden = false
+    button.onclick = () => tools.preview(entry[0],entry[1]+' · '+entry[2],button)
+  }
   if (!sections.length) return
   screen.hidden = false
   const buttons = sections.map(([id,name,description])=>{
@@ -32,6 +38,15 @@
     }
     screen.querySelector('.preview-tabs').appendChild(tab)
     return tab
+  })
+  screen.querySelector('.preview-tabs').addEventListener('keydown', event=>{
+    const i=buttons.indexOf(event.target)
+    if(i===-1) return
+    const index={ArrowLeft:(i+buttons.length-1)%buttons.length,ArrowRight:(i+1)%buttons.length,Home:0,End:buttons.length-1}[event.key]
+    if(index==null) return
+    event.preventDefault()
+    buttons[index].focus()
+    buttons[index].click()
   })
   buttons[0].click()
 })()

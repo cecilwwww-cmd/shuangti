@@ -4,6 +4,7 @@
   const home = document.body.dataset.start === 'home'
   const edition = window.ST_MANUAL || {}
   const pkg = edition.version ? 'v' + edition.version : '同步版'
+  const editionLabel = pkg + (edition.version && !edition.version.includes('-') ? ' 正式版' : '')
   const url = new URL(location)
   const site = edition.cleanUrls && /^https?:$/.test(url.protocol)
   if (site && url.pathname.endsWith('.html')) {
@@ -168,7 +169,7 @@
   ])
   search.innerHTML = `<div class="query">${icon('search',23)}
     <input id="query" type="search" autocomplete="off" spellcheck="false" role="combobox"
-      aria-label="搜索说明书" aria-controls="hits" aria-expanded="true" aria-autocomplete="list" placeholder="搜“换学期”“邀请码”“收小黑板”…">
+      aria-label="搜索说明书" aria-controls="hits" aria-expanded="true" aria-autocomplete="list" placeholder="搜“连接机构”“邀请码”“换学期”…">
     ${button('dismiss-search', '关闭搜索','close')}
     </div>
     <div class="search-result"><span id="hit-status" role="status"></span>
@@ -199,7 +200,7 @@
   function matchResults() {
     const q = normalize(input.value)
     const terms = q.split(/\s+/).filter(Boolean)
-    const featured = ['install','start/activate','term/history','boards/add','task/reply','assign/task','trouble/sync']
+    const featured = ['install','start/connect','start/activate','term/history','boards/add','task/reply','assign/task','trouble/sync']
     let results
     if (!q) results = featured.map(s => index.find(i=>i.slug===s)).filter(Boolean)
     else results = index.map(item => {
@@ -239,6 +240,12 @@
   input.oninput = matchResults
   input.onkeydown = e => {
     if (e.isComposing) return
+    if (e.key === 'Escape') {
+      // 搜索框有内容时，浏览器默认只清空文字。与对话框下方的关闭提示保持一致。
+      e.preventDefault()
+      search.close()
+      return
+    }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault()
       setActive(selected + (e.key === 'ArrowDown' ? 1 : -1), true)
@@ -326,10 +333,10 @@
         ${attachment}
       </li>`
     }).join('')}</ul>`
-    const version = esc(pkg)
+    const version = esc(editionLabel)
     target.innerHTML = `<div class="release"><b>双提教师端</b><span>${version}</span></div>${route('teacher')}
       <details id="control-files"><summary>管理员下载双提主控台</summary>
-      <p>仅负责机构部署的同事需要此包。解压后在 Obsidian 打开「双提主控台」，按<a href="#admin">管理员说明</a>开通。</p>${route('control')}</details>
+      <p>管理员用这个独立安装包分配教师账号和班级。解压后用 Obsidian 打开「双提主控台」，按<a href="#admin">管理员说明</a>连接机构。</p>${route('control')}</details>
       <div class="alternative">
         <button class="share-download" type="button" aria-live="polite">${icon('copy',15)}复制下载页链接</button>
         <a href="${repo}/releases" target="_blank" rel="noopener noreferrer">更多版本 ${icon('external',14)}</a>
@@ -518,15 +525,15 @@
     const heading = `<div class="cover">
       <img src="${prefix}mark.svg" alt="" width="72" height="72">
       <h1>双提工作台<br>使用手册</h1>
-      <p>联席教师、主讲教师和机构管理员</p>
-      <p>${esc(pkg)}　适用于 Obsidian 桌面版</p>
+      <p>联席老师、主讲老师、组长和机构管理员</p>
+      <p>${esc(editionLabel)}　适用于 Obsidian 桌面版</p>
       <div class="print-toc">${groups.map(g=>`<div><h2>${g}</h2>
         ${pages.filter(page=>page.group===g).map(page=>`<a href="#${page.slug}">${page.title}</a>`).join('')}</div>`).join('')}
       </div></div>`
     reading.innerHTML = `<div class="print-controls"><a href="${guide}">${icon('prev')}回到说明书</a><button id="print-all" class="grab">${icon('print')}打印整册或存为 PDF</button></div>`+
       heading + pages.map(page=>renderPage(page,true)).join('')
     const download = reading.querySelector('[data-download]')
-    if (download) download.innerHTML = `<p>在使用手册的「下载与安装」或<a href="${repo}/releases">项目发布页</a>选择适合的 ZIP。</p>
+    if (download) download.innerHTML = `<p>在<a href="https://cecilwwww-cmd.github.io/shuangti/download/">官网下载页</a>选教师端（teacher）或主控台（control）的 ZIP。</p>
       <table><thead><tr><th>系统</th><th>选择</th><th>文件名中含有</th></tr></thead><tbody>${families.map(o=>`<tr><th>${o.title}</th><td>${o.detail}</td><td><code>${o.id}</code></td></tr>`).join('')}</tbody></table>`
     pictures(reading)
     el('print-all').onclick = () => window.print()
@@ -615,7 +622,7 @@
     else location.hash = key
   }
   if (home) {
-    window.ST_HELP = {pictures,icon,guide,preview(key,description,button) {
+    window.ST_HELP = {pictures,icon,guide,editionLabel,preview(key,description,button) {
       const entry = edition.images?.[key]
       if (!entry) return
       const image = new Image(entry.w,entry.h)

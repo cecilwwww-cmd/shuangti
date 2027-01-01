@@ -510,9 +510,26 @@ mark { color:var(--mark); background:var(--highlight) }
   @keyframes open-version { from { opacity:0; transform:translateY(-3px) } }
 }
 @media print {
+  .book-mode #trouble section { margin-top:15px; padding-top:10px }
+  .book-mode #trouble h2 { margin-bottom:6px }
+  .book-mode #intro :is(th,td) { padding-block:6px }
   #changelog h2 { font-size:1.15rem; margin-bottom:.15rem }
   #changelog .log-items li+li { margin-top:.26rem }
   #changelog .log-meta { break-after:avoid-page }
   #changelog section, #changelog section+section { margin-top:14px; padding-top:10px }
   #changelog.log-live h2 button { display:flex; align-items:center; gap:.9rem; width:100% }
+}
+@media print {
+  /* Keep the first run guide and the team workflow on facing A4 pages. */
+  #reading :is(#start,#team) { font-size: .965rem; line-height:1.57 }
+  #reading :is(#start,#team) .lead p { font-size:1rem; line-height:1.6 }
+  #reading :is(#start,#team) section { margin-top:15px }
+  #reading :is(#start,#team) section+section { padding-top:10px }
+  #reading :is(#start,#team) section h2 { margin-bottom:6px; font-size:1.22rem }
+  #reading :is(#start,#team) .note { padding-block:8px }
+  #reading :is(#start,#team) figure .photo img { max-height:68mm }
+  #reading :is(#start,#team) figure { margin-top:10px }
+  #changelog .log-items li { font-size:.94rem; line-height:1.56 }
+  #changelog ul.log-items { margin-block: .42rem .6rem }
+  #changelog .log-items li+li { margin-top:.2rem }
 }

@@ -32,6 +32,8 @@
 .copy .intro { font-size:1.075rem; margin-top:18px; max-width:28em }
 .copy .platform { font-size:.88rem; margin-top:16px; line-height:1.6 }
 .platform span { padding:0 .3em }
+.platform .edition { color:var(--brand-strong); font-weight:600; text-decoration:none; white-space:nowrap }
+.platform .edition:hover { text-decoration:underline }
 .hero-links { display:flex; flex-wrap:wrap; gap:10px; margin-top:27px }
 .hero-links a { display:inline-flex; align-items:center; gap:8px; padding:10px 20px; min-height:45px; border-radius:9px; font-size:.95rem; font-weight:620; background:var(--soft); color:var(--body); text-decoration:none }
 .hero-links .primary-link { background:var(--action); color:white }

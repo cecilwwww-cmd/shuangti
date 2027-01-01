@@ -4,7 +4,8 @@
   const photo = document.getElementById('active-image')
   const tools = window.ST_HELP
   if (!tools || !window.ST_MANUAL) return
-  const {pictures,icon} = tools
+  const {pictures,icon,editionLabel} = tools
+  document.querySelector('.edition').textContent = editionLabel
   const images = window.ST_MANUAL.images || {}
   const sections = [
     ['boards','收集池','从 ClassIn 拖入文件夹，按班级和讲次核对学生'],

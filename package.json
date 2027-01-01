@@ -1,0 +1,16 @@
+{
+  "name": "shuangti",
+  "version": "2.1.0-beta.1",
+  "description": "双提工作台 · 用 Obsidian 协同教学",
+  "private": true,
+  "license": "MIT",
+  "engines": {"node": ">=24.15.0 <25"},
+  "repository": {"type": "git", "url": "https://github.com/cecilwwww-cmd/shuangti.git"},
+  "scripts": {
+    "start": "node server/index.cjs",
+    "demo": "node server/index.cjs --demo",
+    "test": "node --test tests/*.test.cjs tests/*.test.mjs",
+    "release": "python tools/package.py",
+    "smoke": "node tests/flow.cjs"
+  }
+}

@@ -1,5 +1,15 @@
 window.ST_CHANGELOG = [
   {
+    "version": "2.1.1",
+    "date": "2027-01-02",
+    "items": [
+      {
+        "type": "修复",
+        "text": "修复部分 Obsidian 桌面版把有效的同网演示邀请误判为过期的问题。退出演示时恢复此前的连接。"
+      }
+    ]
+  },
+  {
     "version": "2.1.0",
     "date": "2027-01-02",
     "items": [

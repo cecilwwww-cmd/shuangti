@@ -160,6 +160,7 @@ export function editRecord(ui,r) {
       </div>
     </div>${saveBar(ui,'保存修改')}
   </form>`,{wide:!!r.fileId,editing:true});
+  panel.dataset.studentId=s.id;
   const form=panel.querySelector('form'),fields=form.querySelector('.ly-edit-fields');
   let usedAI=false;
   form.onclick=async evt=>{

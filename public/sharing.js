@@ -10,27 +10,56 @@ function request(ctx,type){
 export function tabs(items,active,attr='data-tab'){
   return `<div class="switches">${items.map(([id,title,count])=>`<button type="button" ${attr}="${E(id)}" aria-pressed="${id===active}">${E(title)}${count==null?'':`<span>${count}</span>`}</button>`).join('')}</div>`;
 }
+// 一名联席可以兼带多个班。接收人和可关联学生都从当前班的在读名单计算。
+export function teachingScope(ctx,role=''){
+  const classId=ctx.role==='lead'?(ctx.classId||''):'';
+  const students=relevant(ctx.state,classId),people=contacts(ctx.state,role);
+  if(!classId)return {classId,students,people};
+  const ids=new Set(students.map(p=>p.assistantId));
+  return {classId,students,people:people.filter(u=>u.role==='assistant'&&ids.has(u.id))};
+}
+function scopeHint(ctx,classId,task=false){
+  if(!classId)return '';
+  return `<p class="hint">仅列出「${E(className(ctx.state,classId))}」的联席${task?'和学生':''}。跨班发送请先在顶部选择「全部班级」。</p>`;
+}
+function checkScope(ctx,originalClass,toIds,studentId=''){
+  if(!originalClass)return;
+  const {classId,people,students}=teachingScope(ctx);
+  const allowed=new Set(people.map(u=>u.id));
+  if(originalClass!==classId||toIds.some(id=>!allowed.has(id))||
+    (studentId&&!students.some(p=>p.id===studentId&&p.assistantId===toIds[0]))){
+    throw new Error('班级或联席分工已更新，请保留内容并重新核对接收人和学生。');
+  }
+}
 export function sendTask(ctx,student,record,who='') {
   if(!ctx.canSend||ctx.role==='assistant')return;
-  const s=ctx.state, people=contacts(s,'assistant'),send=request(ctx,'tasks');
+  const s=ctx.state,{classId,students,people}=teachingScope(ctx,'assistant'),send=request(ctx,'tasks');
+  if(classId&&!people.length)return toast('当前班级还没有可联系的联席，请先核对分工。');
+  if(classId&&student&&!students.some(p=>p.id===student.id&&p.assistantId===student.assistantId)){
+    return toast('这名学生的班级或联席已变更，请重新核对分工。');
+  }
   const target=student?.assistantId||who||people[0]?.id;
   if(!people.some(p=>p.id===target)||student&&!student.assistantId)return toast('请先在主控台为学生分配在岗联席。');
   const title=student?`跟进${student.name}的${record?(lessonOf(record)||'')+(questionOf(record)||record.title||'作答')+'订正':'学习进度'}`:'';
   const d=modal('发任务',
-    `${pickLabel('接收联席',people.map(u=>[u.id,u.name]),target,'toId')}
+    `${scopeHint(ctx,classId,true)}${pickLabel('接收联席',people.map(u=>[u.id,u.name]),target,'toId')}
     <label class="field">关联学生（可选）<select name="studentId"></select></label>
     ${record?`<div class="hint">${icon('link',15)} 将带上原记录 · ${E(record.title)}</div>`:''}
     ${formField('title','任务',title,'required maxlength="200" placeholder="例如，查看第 4 题的订正"')}
     ${formField('body','补充说明（可选）','','rows="3" maxlength="5000" placeholder="需要反馈哪些内容？"','textarea')}
     ${formField('due','截止日期',day(1),'','date')}`,
     {submit:'发送任务',onSubmit:async(v,form)=>{
-      await send({...v,toId:form.elements.toId.value,studentId:form.elements.studentId.value||'',recordId:record?.id||''});
+      const toId=form.elements.toId.value,studentId=form.elements.studentId.value||'';
+      checkScope(ctx,classId,[toId],studentId);
+      await send({...v,toId,studentId,recordId:record?.id||''});
       await ctx.refresh();toast('已发送给'+personName(s,form.elements.toId.value,'联席老师'));
     }});
+  d.dataset.composeTask='true';
   const sel=$('[name=toId]',d),pupil=$('[name=studentId]',d);
   function list(){
-    const entries=relevant(s).filter(x=>x.assistantId===sel.value);
-    pupil.innerHTML=option('','不关联学生')+entries.map(x=>option(x.id,`${x.name} · ${x.code} · ${className(s,x.classId)}`,student?.id)).join('');
+    const current=teachingScope(ctx,'assistant');
+    const entries=current.classId===classId?current.students.filter(x=>x.assistantId===sel.value):[];
+    pupil.innerHTML=option('','不关联学生')+entries.map(x=>option(x.id,`${x.name} · ${x.code} · ${className(ctx.state,x.classId)}`,student?.id)).join('');
   }
   sel.onchange=list;list();
   if(student){sel.disabled=true;pupil.disabled=true;}
@@ -68,6 +97,7 @@ export function openTask(ctx,t){
       if(!done&&!feedback&&!t.done)throw new Error('请填写进度或标记完成。');
       await submit({done,feedback},t.id);drafts.delete(t.id);await ctx.refresh();toast('反馈已同步');
     }});
+  d.dataset.taskId=t.id;
   if(editable){
     const fields=$('form',d).elements;
     if(drafts.has(t.id)){fields.feedback.value=draft.feedback;fields.done.checked=draft.done;}
@@ -79,6 +109,7 @@ export function renderTasks(ctx,page){
   const mine=ctx.role==='assistant',all=[...ctx.state.tasks].sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
   const filter=ctx.params.tab||'open',items=all.filter(t=>filter==='all'||(filter==='done'?t.done:!t.done));
   page.innerHTML=`<div class="page-heading"><h1>${mine?'收到的任务':ctx.role==='admin'?'任务管理':'我发的任务'}</h1>${mine||!ctx.canSend?'':btn('plus','发任务','data-send','primary')}</div>
+    ${ctx.role==='lead'&&ctx.classId&&ctx.canSend?'<p class="hint">这里显示本学期全部任务。发任务时只列出当前班级的联席和学生。</p>':''}
     <section class="card work-panel">${tabs([['open','进行中',all.filter(t=>!t.done).length],['done','已完成',all.filter(t=>t.done).length],['all','全部',all.length]],filter)}
     ${items.length?taskList(ctx,items):empty('这里还没有任务',mine?'主讲或管理员发送的任务会出现在这里。':'可以从学生的原题直接发起任务。','list-checks')}</section>`;
   page.onclick=e=>{
@@ -92,7 +123,7 @@ export function renderTasks(ctx,page){
 function recipients(ctx,items,selected=[],allowAll=false){
  const group=(value,title)=>`<button type="button" class="small-link" data-set-group="${value}">${title}</button>`;
  return `<fieldset class="people"><legend>接收人</legend>
-    <div class="inline wrap">${ctx.role!=='assistant'?group('assistant','全部联席'):''}${ctx.role==='admin'?group('lead','全部主讲'):''}${group('all','全选')}${group('none','清空')}</div>
+    <div class="inline wrap">${ctx.role!=='assistant'?group('assistant',ctx.role==='lead'&&ctx.classId?'本班全部联席':'全部联席'):''}${ctx.role==='admin'?group('lead','全部主讲'):''}${group('all','全选')}${group('none','清空')}</div>
     ${allowAll?' <label class="tickline"><input type="checkbox" name="broadcast"> 分发给所有老师，含以后新开通的账号</label>':''}
     <div class="people-box">${items.map(u=>`<label class="tickline"><input type="checkbox" name="recipient" value="${E(u.id)}" data-r="${E(u.role)}" ${selected.includes(u.id)?'checked':''}><span>${E(u.name)} <small>${E(u.username||'')}</small></span></label>`).join('')}</div>
   </fieldset>`;
@@ -114,18 +145,23 @@ function selected(form){
 }
 export function sendMessage(ctx,toId=''){
  if(!ctx.canSend)return;
- const people=contacts(ctx.state),post=request(ctx,'messages');
+ const {classId,people}=teachingScope(ctx),post=request(ctx,'messages');
+ if(classId&&toId&&!people.some(u=>u.id===toId))return toast('这位老师不在当前班级，请先在顶部选择「全部班级」再回复。');
+ if(classId&&!people.length)return toast('当前班级还没有可联系的联席，请先核对分工。');
  if(!people.length)return toast('当前课程还没有可联系的老师。');
- const d=modal('发消息',recipients(ctx,people,[toId])+formField('title','标题','','required maxlength="200" placeholder="例如，周五课前提醒"')+formField('body','消息内容','','required rows="5" maxlength="5000"','textarea'),
+ const d=modal('发消息',scopeHint(ctx,classId)+recipients(ctx,people,[toId])+formField('title','标题','','required maxlength="200" placeholder="例如，周五课前提醒"')+formField('body','消息内容','','required rows="5" maxlength="5000"','textarea'),
  {submit:'发送消息',onSubmit:async(v,form)=>{
-   const toIds=selected(form);await post({title:v.title,body:v.body,toIds});await ctx.refresh();toast(`已发送给 ${toIds.length} 位老师`);
+   const toIds=selected(form);checkScope(ctx,classId,toIds);
+   await post({title:v.title,body:v.body,toIds});await ctx.refresh();toast(`已发送给 ${toIds.length} 位老师`);
  }});
+ d.dataset.composeMessage='true';
  setupRecipients(d);
 }
 export function renderMessages(ctx,page){
  const s=ctx.state,mine=s.me.id,tab=ctx.params.tab||'in',inbox=s.messages.filter(m=>m.toId===mine);
  const rows=s.messages.filter(m=>tab==='out'?m.fromId===mine:m.toId===mine).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
  page.innerHTML=`<div class="page-heading"><h1>消息</h1>${ctx.canSend?btn('send','发消息','data-send','primary'):''}</div>
+    ${ctx.role==='lead'&&ctx.classId&&ctx.canSend?'<p class="hint">这里显示本学期全部消息。发消息时只列出当前班级的联席。</p>':''}
     <section class="card work-panel">${tabs([['in','收件箱',inbox.filter(m=>!m.read).length],['out','已发送']],tab)}
     <div class="inbox-list">${rows.map(m=>`<button class="taskrow" data-msg="${E(m.id)}">${avatar(personName(s,tab==='out'?m.toId:m.fromId,'管理员'))}<span class="row-grow"><strong>${E(m.title)}</strong><small>${E(tab==='out'?'发给 '+personName(s,m.toId):personName(s,m.fromId,'主控台'))}　${E(when(m.createdAt))}</small></span>${tag(m.read?'已读':'未读',m.read?'quiet':'')}${icon('chevron-right',15)}</button>`).join('')||empty('没有消息',tab==='out'?'发给老师的通知会保存在这里。':'新消息会自动出现在这里。','mail-open')}</div></section>`;
  page.onclick=e=>{
@@ -134,8 +170,10 @@ export function renderMessages(ctx,page){
    if(e.target.closest('[data-send]'))return sendMessage(ctx);
    const m=rows.find(n=>n.id===e.target.closest('[data-msg]')?.dataset.msg);
    if(!m)return;
-   const reply=ctx.canSend&&tab==='in'&&contacts(s).some(u=>u.id===m.fromId);
-   const d=modal('消息详情',`<h3>${E(m.title)}</h3><small>${E(personName(s,m.fromId,'主控台'))} → ${E(personName(s,m.toId))}　${E(when(m.createdAt))}</small><p class="note">${E(m.body)}</p>${reply?btn('reply','回复','data-reply'):''}`);
+   const contact=ctx.canSend&&tab==='in'&&contacts(s).some(u=>u.id===m.fromId);
+   const reply=contact&&teachingScope(ctx).people.some(u=>u.id===m.fromId);
+   const replyHint=contact&&!reply?'<p class="hint">这位老师不在当前班级。回复前，请在顶部选择「全部班级」。</p>':'';
+   const d=modal('消息详情',`<h3>${E(m.title)}</h3><small>${E(personName(s,m.fromId,'主控台'))} → ${E(personName(s,m.toId))}　${E(when(m.createdAt))}</small><p class="note">${E(m.body)}</p>${reply?btn('reply','回复','data-reply'):replyHint}`);
    if(reply)$('[data-reply]',d).onclick=()=>{d.close();sendMessage(ctx,m.fromId);};
    if(!m.read&&tab==='in'&&ctx.canSend)request(ctx,'messages')({read:true},m.id).then(()=>ctx.refresh()).catch(err=>toast(err.message));
  };

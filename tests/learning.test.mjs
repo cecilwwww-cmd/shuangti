@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {crc32, deflateRawSync} from 'node:zlib';
 import {unpackZip, collectImages, fromDrop, fromInput, imageMime} from '../public/learning/files.js';
-import {matchStudent, detectLesson, errorGroups, partsOf, verdictOf, isWrong, statusOf, monday, passSummary} from '../public/learning/model.js';
+import {matchStudent, detectLesson, errorGroups, partsOf, verdictOf, isWrong, statusOf, monday, passSummary,
+  assessmentProgress, assessmentRows} from '../public/learning/model.js';
 import {draftOf, createRecord} from '../public/learning/io.js';
 import {richText, answerList} from '../public/learning/ui.js';
 import {syllabus,topicLinks,lessonIndex} from '../public/learning/syllabus.js';
@@ -56,6 +57,24 @@ test('ClassIn 只将完整姓名、别名和编号用于匹配',()=>{
   }
   assert.equal(matchStudent('小禾.png',students,'class-b').student,undefined);
   assert.equal(matchStudent('B班/小禾.png',students,'class-a',[{id:'class-b',name:'B班'}]).student,undefined);
+});
+test('ClassIn 保留序号和日期，未知短学号不能按姓名自动归档',()=>{
+  const roster=[{...students[0],code:'001'}];
+  for(const file of ['1_小禾.png','12_小禾.png','H小禾_20261225.png','小禾_20261225183542.png',
+    'H小禾_20261225_181045.png','小禾_Q04.png']) {
+    assert.equal(matchStudent(file,roster).student?.id,'one',file);
+  }
+  assert.equal(matchStudent('001_小禾.png',roster).via,'编号');
+  for(const file of ['002_小禾.png','小禾_002.png','００２_禾禾.png','123_小禾.png','A9_小禾.png','小禾_001_002.png']) {
+    assert.equal(matchStudent(file,roster).student,undefined,file);
+  }
+  assert.equal(matchStudent('002_小禾.png',students).student,undefined);
+  const mixed=[...students,{...students[1],id:'new',code:'17'}];
+  assert.equal(matchStudent('18_小禾.png',mixed,'class-a').student,undefined);
+  assert.equal(matchStudent('18_天青.png',mixed,'class-b').student?.id,'three');
+  assert.equal(matchStudent('18_天青.png',mixed).student?.id,'three');
+  assert.equal(matchStudent('A-001_小禾.png',[{...students[0],code:'A-001'}]).via,'编号');
+  assert.equal(matchStudent('A-12_小禾.png',[{...students[0],code:'A-11'}]).student,undefined);
 });
 test('同名、同别名与跨老师冲突不能靠当前名单猜',()=>{
   const overlap=[...students,{...students[0],id:'other',classId:'class-b',code:'B206'}];
@@ -132,6 +151,20 @@ test('跨年周次按本地周一记，周末补过有效，加测不顶替',()=
   assert.equal(monday('2027-01-03'),'2026-12-28');
   assert.deepEqual(passSummary(['合格','不合格','合格','','合格','','']),{rounds:['合格','合格','合格'],passed:3,recorded:true});
   assert.equal(passSummary(['合格','不合格','合格','','','','合格']).passed,2);
+});
+test('只登记加测时三关仍未登记，保留单独的加测结果',()=>{
+  const week='2026-12-28';
+  for(const result of ['合格','不合格']) {
+    const gates=['','','','','','',result];
+    const r={type:'assessment',stage:'三关',studentId:'one',date:week,extra:{gates}};
+    assert.deepEqual(passSummary(gates),{rounds:['','',''],passed:0,recorded:false});
+    assert.equal(assessmentProgress(r),'未登记');
+    const [row]=assessmentRows([students[0]],[r],week);
+    assert.equal(row.outcome,'未登记');
+    assert.equal(row.gates[6],result);
+    gates[5]='不合格';
+    assert.equal(assessmentRows([students[0]],[r],week)[0].outcome,'未过三关');
+  }
 });
 test('公式降级仍可读，不把学生输入当 HTML',()=>{
   const str=richText('倾角 $\\theta$，$F=B^2L^2v/R$ <img src=x>');

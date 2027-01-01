@@ -52,8 +52,15 @@ async function auditAdmin(){
     };
     // Empty production-like store, confined to a disposable test directory.
     await page.goto(app.url+'/admin/#activate='+app.initialInvite.code);
-    await page.locator('[name=code]').waitFor();
+    await page.locator('[name=again]').waitFor();
     assert(!page.url().includes('#'));
+    assert.equal(await page.locator('html').getAttribute('data-theme'),'linen');
+    await click('[data-activate]');
+    assert.equal(await page.locator('[name=code]').count(),0);
+    assert.equal(await page.locator('[name=username]').inputValue(),'');
+    await click('[data-activate]');
+    assert.equal(await page.locator('[name=code]').count(),0);
+    assert.ok(!await page.evaluate(code=>document.body.innerHTML.includes(code),app.initialInvite.code),'本机开通码不能写到页面');
     assert.equal(await page.locator('[name=username]').inputValue(),'admin');
     assert.equal(await page.locator('[data-demo]').count(),0);
     await page.locator('[name=password]').fill('Temporary browser fixture 25');

@@ -1,5 +1,5 @@
-import {$,E,icon,btn,ibtn,empty,tag,modal,option,contacts,avatar,firstDay,toast,relevant,inScope,studentName,className,personName,dateShort} from './base.js';
-import {sendTask,sendMessage,taskList,openTask} from './sharing.js';
+import {$,E,icon,btn,ibtn,empty,tag,modal,option,avatar,firstDay,toast,relevant,inScope,studentName,className,personName,dateShort} from './base.js';
+import {sendTask,sendMessage,taskList,openTask,teachingScope} from './sharing.js';
 import {isWrong,partsOf,verdictOf,topicsOf,lessonOf,questionOf,newestFirst,qas,types} from './learning/model.js';
 
 const unique=xs=>[...new Set(xs)];
@@ -73,7 +73,7 @@ function classes(ctx,page,list,students){
 }
 function overview(ctx,page,list,students){
   const s=ctx.state,leaders=unique(students.map(p=>p.assistantId));
-  const assign=contacts(s,'assistant');
+  const {people:assign}=teachingScope(ctx,'assistant');
   const weekly=list.filter(r=>r.date>=firstDay());
   const groups=groupsFor(ctx,list,students);
   const tasks=s.tasks.slice().sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
@@ -83,6 +83,7 @@ function overview(ctx,page,list,students){
   const filteredTasks=selectedId?tasks.filter(t=>t.toId===selectedId):tasks;
   page.innerHTML=`<div class="page-heading"><div><h1>联席看板</h1><p class="lead-byline">${students.length} 位学生，${leaders.filter(Boolean).length} 位联席　·　学生档案只读</p></div>
     ${ctx.canSend&&assign.length?`<div class="inline">${btn('send','发消息','data-message-to=""')}${btn('plus','发任务','data-task-to=""','primary')}</div>`:''}</div>
+    ${ctx.classId&&ctx.canSend?`<p class="hint">${assign.length?'发消息和任务仅限「'+E(className(s,ctx.classId))+'」的联席。':'本班还没有可联系的联席，请联系管理员核对分工。'}</p>`:''}
     ${summaryStrip(summary(list),students.length)}
     <div class="columns lead-columns">
       <div class="column">
@@ -102,7 +103,7 @@ function overview(ctx,page,list,students){
         <section class="card work-panel"><div class="between"><h2>需要关注的题</h2>${btn('chevron-right','学情总览','data-nav="insights"','text reverse')}</div>
           ${groups.slice(0,4).map((g,i)=>`<button class="issue" data-row="${i}"><span class="row-grow"><strong>${E(g.r.title)}</strong><small>${E(className(s,g.p.classId))}　${E(lessonOf(g.r))}</small></span><span class="number">${g.items.length} 人</span>${icon('chevron-right',15)}</button>`).join('')||empty('暂无已记录的错题','','book-open-check')}
         </section>
-        <section class="card work-panel"><div class="between"><h2>任务反馈</h2>${btn('chevron-right','全部任务','data-nav="tasks"','text reverse')}</div>
+        <section class="card work-panel"><div class="between"><h2>任务反馈${ctx.classId?' · 全部班级':''}</h2>${btn('chevron-right','全部任务','data-nav="tasks"','text reverse')}</div>
         ${filteredTasks.length?taskList(ctx,filteredTasks.slice(0,5)):empty('暂无任务','从错题发起任务，联席的回复会显示在这里。','list-checks')}</section>
       </div>
     </div>`;

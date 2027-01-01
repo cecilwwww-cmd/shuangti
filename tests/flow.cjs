@@ -24,7 +24,8 @@ async function run() {
     await p.mouse.move(1,1);
     await p.evaluate(()=>document.fonts.ready);
     await p.waitForTimeout(300);
-    await p.screenshot({path:path.join(root,name+'.png'),animations:'disabled',caret:'hide'});
+    await p.locator('#feedback.visible').waitFor({state:'hidden'});
+    await require('./manual-themes.cjs')(p,root,name);
   };
   const nav = (p,key)=>p.locator('.rail-nav [data-nav="'+key+'"]').first().click();
   const submit = async p=>{
@@ -132,6 +133,9 @@ async function run() {
     assert((await state(other,'assistant')).records.some(r=>r.studentId==='A101'&&r.fileId));
     console.log('✓ live transfer, access removed and original retained, read-only lead');
     await a.click('#rail [data-trigger=settings]');
+    assert.equal(await a.getAttribute('html','data-theme'),'ocean');
+    await a.click('[data-theme-pick=night]');
+    assert.equal(await a.getAttribute('html','data-theme'),'night');
     await a.click('[data-theme-pick=linen]');
     await a.click('[data-set=term]');
     await a.click('[data-season=春]');

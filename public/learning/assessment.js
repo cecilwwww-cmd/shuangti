@@ -55,6 +55,7 @@ export function editGates(ui,s,week,at=-1,after) {
           <small>每关周中、周末任一次合格即通过，加测单独记录。</small>`}
     </div>${one?'':saveBar(ui,'保存测评')}
     </form>`,{editing:true});
+  panel.dataset.studentId=s.id;
   if(one) panel.classList.add('small');
   const form=panel.querySelector('form');
   let busy=false,key=newKey();
@@ -65,8 +66,8 @@ export function editGates(ui,s,week,at=-1,after) {
     const values=one ? gates.map((value,i)=>i===at?evt.submitter.value:value) :
       gates.map((_,i)=>form.elements['gate'+i].value);
     if (values.every((v,i)=>gates[i]===v)) {panel.close();return;}
-    const {passed}=passSummary(values);
-    const title=values.some(Boolean)?`已过 ${passed} / 3 关`:'测评未登记';
+    const {passed,recorded}=passSummary(values);
+    const title=recorded?`已过 ${passed} / 3 关`:values.some(Boolean)?'加测已登记，三关未登记':'测评未登记';
     const payload={title,extra:{...r?.extra,gates:values},body:r?.body || ''};
     busy=true;
     const buttons=Array.from(form.querySelectorAll('[type="submit"]'));

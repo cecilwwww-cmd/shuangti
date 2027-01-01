@@ -125,7 +125,10 @@ dialog::backdrop{background:#16364d40}
 .settings-list button span{flex:1}.settings-list button small{display:block;margin-top:3px}
 .settings-list svg{color:var(--muted)}
 .appearance{padding:15px 5px 18px;border-top:1px solid var(--rule);margin-bottom:-14px}
-.schemes{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:9px}
+.schemes [data-theme-pick=night] .sample{background:#101d2b}
+[data-theme-pick=night] .sample:before{background:#263e56}
+[data-theme-pick=night] .sample:after{border-color:#335270;background:#1b3046}
+.schemes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:9px}
 .schemes button{padding:6px;border:1px solid var(--line);border-radius:12px;color:var(--muted);text-align:center}
 .schemes button[aria-pressed=true]{border-color:var(--brand);color:var(--brand);box-shadow:0 0 0 1px var(--brand)}
 .schemes .sample{height:57px;border-radius:7px;margin-bottom:4px;display:grid;grid-template-columns:22% 1fr;gap:6px;padding:6px;background:linear-gradient(35deg,#e4ddfb,#e0f1ff,#b9e0ff)}
@@ -142,7 +145,14 @@ dialog::backdrop{background:#16364d40}
 :root[data-theme=linen] .rail-nav>button{border-radius:8px}
 :root[data-theme=linen] .rail-nav>button .ico{color:var(--muted)}
 :root[data-theme=linen] .rail-nav>button[aria-current],:root[data-theme=linen] .rail-nav>button[aria-current] .ico{color:var(--brand)}
-:root[data-theme=linen] .rail-title{color:#6f6351}
+:root[data-theme=linen] .rail-title{color:var(--muted)}
+:root[data-theme=linen] .rail-nav>button[aria-current]{background:#e4edff;box-shadow:none;color:var(--brand2)}
+:root[data-theme=linen] .toolbar .quick-search{background:#f2efe8}
+:root[data-theme=linen] .toolbar .btn.copilot{background:#fffefa;color:var(--brand)}
+:root[data-theme=linen] .btn.primary{box-shadow:0 1px 2px #173f681a;background:#135fd1}
+:root[data-theme=linen] .btn.primary:hover{background:var(--brand2)}
+:root[data-theme=linen] .shortcut-symbol{background:#e4edff;color:#0c4eaa}
+:root[data-theme=linen] .trend .trend-step circle,:root[data-theme=linen] .trend path[stroke]{stroke:var(--brand)}
 :root[data-theme=linen] .login-pane{box-shadow:0 7px 34px #6c593115,inset 0 0 0 1px var(--line)}
 :root[data-theme=linen] .rail-foot .btn.icon{border-radius:10px}
 :root[data-theme=linen] .shortcut-symbol{border-radius:10px}

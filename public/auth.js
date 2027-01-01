@@ -27,24 +27,24 @@ export function login(ctx,role,activate=Boolean(ctx.firstCode),notice=''){
   const accounts=(ctx.config.accounts||[]).filter(a=>a.role===role);
   entry(ctx,1,activate?(role==='admin'?'开通主控台':'激活教师账号'):ROLE[role]+'登录',
     `<form id="credentials">
-    ${ctx.firstCode?'<p class="hint">已填入本机首次开通码。请设置管理员密码，并记住账号。</p>':''}
+    ${activate&&ctx.firstCode?'<p class="hint">已确认本机身份。请为管理员账号设置密码。</p>':''}
     ${notice?`<p class="hint">${E(notice)}</p>`:''}
-    ${formField('username','账号',ctx.firstCode?'admin':'','required minlength="2" maxlength="48" placeholder="机构分配的账号" autocomplete="username" autocapitalize="none" spellcheck="false"')}
-    ${activate?formField('code','一次性邀请码',ctx.firstCode||'','required autocomplete="one-time-code" placeholder="由管理员提供"'):''}
+    ${formField('username','账号',activate&&ctx.firstCode?'admin':'',(activate&&ctx.firstCode?'readonly ':'')+'required minlength="2" maxlength="48" placeholder="机构分配的账号" autocomplete="username" autocapitalize="none" spellcheck="false"')}
+    ${activate&&!ctx.firstCode?formField('code','一次性邀请码','','required autocomplete="one-time-code" placeholder="由管理员提供"'):''}
     ${formField('password',activate?'设置密码':'密码','',activate?'required minlength="10" maxlength="128" placeholder="至少 10 个字符" autocomplete="new-password"':'required autocomplete="current-password" placeholder="输入密码"','password')}
     ${activate?formField('again','再次输入密码','','required autocomplete="new-password" minlength="10" maxlength="128"','password'):''}
     <div data-error class="error" role="alert" hidden></div>
     <button type="submit" class="btn primary login-submit">${activate?'激活并登录':'登录'}${icon('arrow-right',17)}</button></form>
     <div class="between login-links">${btn('',activate?'已有账号，去登录':'首次使用或重置密码','data-activate','text')}${role!=='admin'?btn('repeat-2','切换身份','data-identity','text'):''}</div>
     ${!activate&&accounts.length?`<div class="demobar"><span>直接体验</span>${accounts.map((x,i)=>btn('user-round',x.name,`data-demo="${i}"`)).join('')}</div>`:''}`);
-  $('[data-activate]').onclick=()=>{ctx.firstCode=null;login(ctx,role,!activate);};
+  $('[data-activate]').onclick=()=>login(ctx,role,!activate);
   if($('[data-identity]'))$('[data-identity]').onclick=()=>chooseRole(ctx);
   const form=$('#credentials');
   form.onsubmit=e=>{
     e.preventDefault();
     runForm(form,async ({username,password,code,again})=>{
       if(activate&&again!==password)throw new Error('两次输入的密码不一致。');
-      const {me}=await ctx.api(activate?'/api/activate':'/api/login',{username,password,role,...(activate?{code}:{})});
+      const {me}=await ctx.api(activate?'/api/activate':'/api/login',{username,password,role,...(activate?{code:ctx.firstCode||code}:{})});
       if(ctx.firstCode)hostCommand('activated');
       ctx.firstCode=null;form.reset();await ctx.afterLogin(me);
     });

@@ -6,13 +6,14 @@ import {renderLead} from './lead.js';
 import {renderAdmin} from './admin/admin.js';
 import {renderLearning} from './learning/index.js';
 
+const palettes=['linen','ocean','night'];
 const preference=embedded?new URLSearchParams(location.search).get('theme'):null;
-if(['ocean','linen'].includes(preference)){
+if(palettes.includes(preference)){
   stored.set('theme',preference);
   const url=new URL(location.href);url.searchParams.delete('theme');
   history.replaceState(null,'',url.pathname+url.search+url.hash);
 }
-document.documentElement.dataset.theme=stored.get('theme')==='linen'?'linen':'ocean';
+document.documentElement.dataset.theme=palettes.includes(stored.get('theme'))?stored.get('theme'):'linen';
 const root=$('#app');
 const isLearning=new Set(['students','student','boards','qa','assessment','records']);
 const frameToken='st.role.'+(isAdminApp?'admin':'teacher');
@@ -151,6 +152,51 @@ function notify(state){
     }
   }
 }
+// Replace the visible roster immediately after a transfer. Unrelated drafts never
+// need to leave this tab. Editors for the transferred student must close first.
+function reviseRoster(affected) {
+  const remaining=new Map(ctx.state.tasks.map(t=>[t.id,t]));
+  const taskStillHere=id=>{
+    const t=remaining.get(id);
+    return t&&!affected.has(t.studentId);
+  };
+  for(const id of ctx.settings.feedback?.keys()||[])if(!taskStillHere(id))ctx.settings.feedback.delete(id);
+  let closed=false;
+  for(const d of $$('dialog.sheet[open]')){
+    if(d.dataset.taskId&&!taskStillHere(d.dataset.taskId)||d.querySelector('[data-found-id]')||
+       d.dataset.composeTask&&affected.has(d.querySelector('[name=studentId]')?.value)){
+      d.close();closed=true;
+    }else if(d.dataset.composeTask){
+      for(const o of d.querySelectorAll('[name=studentId] option'))if(affected.has(o.value))o.remove();
+    }
+  }
+  const editor=$('dialog.ly-dialog[open][data-editing]');
+  if(editor&&editor.dataset.studentId&&!affected.has(editor.dataset.studentId)){
+    // Keep a still-authorised teacher's edit in place. Remove the old list
+    // behind the modal until it closes, including any stacked record panels.
+    for(const panel of $$('dialog.ly-dialog[open]'))if(panel!==editor)panel.close();
+    $('.ly-page')?.replaceChildren();
+    if(!editor.dataset.rebuild){
+      editor.dataset.rebuild='yes';
+      editor.addEventListener('close',()=>{if(active&&editor.dataset.rebuild==='yes')render();},{once:true});
+    }
+    toast('学生分工已更新，正在编辑的内容已保留。');
+    return;
+  }
+  if(editor){editor.dataset.rebuild='';closed=true;}
+  finish(); // Capture any in-progress Q&A form before pruning its student ID.
+  const drafts=ctx.settings.qaDrafts;
+  for(const [key,draft] of drafts||[]){
+    if(affected.has(draft.values.studentId)||affected.has(JSON.parse(key)[2])){
+      drafts.delete(key);closed=true;
+    }
+  }
+  if(ctx.view==='student'&&affected.has(ctx.params.id)){
+    ctx.view='home';ctx.params={};
+  }else if(ctx.view==='qa'&&affected.has(ctx.params.studentId))ctx.params={};
+  toast(closed?'分工已更新，已关闭涉及转交学生的内容。':'已按最新分工更新学生名单。');
+  render();
+}
 async function loadState(id,mode='manual',target=ctx.view,intent=route){
   const ticket=++requestNo,stamp=serial;
   const query=new URLSearchParams();
@@ -165,6 +211,7 @@ async function loadState(id,mode='manual',target=ctx.view,intent=route){
   try{state=await api('/api/state'+(query.size?'?'+query:''));}
   catch(err){
     if(!id||![403,404].includes(err.status))throw err;
+    if(mode==='switch')throw new Error('所选课程已不可用，请重新选择或联系管理员。');
     state=await api('/api/state'+(compact?'?compact=1':''));
   }
   if(ticket<lastAccepted||stamp!==serial||intent!==route)return false;
@@ -175,15 +222,20 @@ async function loadState(id,mode='manual',target=ctx.view,intent=route){
   const same=ctx.state.term?.id===state.term?.id;
   if(mode==='live'&&same&&ctx.state.version===state.version&&!!state.compact===!!ctx.state.compact)return false;
   if(mode==='live'&&active&&same)notify(state);
-  const lost=active&&(!same||(!ctx.state.term?.archived&&state.term?.archived)||
-    (ctx.role!=='admin'&&ctx.state.students.some(old=>!state.students.some(s=>s.id===old.id&&s.epoch===old.epoch))));
+  const reset=active&&(!same||(!ctx.state.term?.archived&&state.term?.archived));
+  const affected=new Set();
+  if(active&&!reset&&ctx.role!=='admin'){
+    const epochs=new Map(state.students.map(s=>[s.id,s.epoch]));
+    for(const old of ctx.state.students)if(epochs.get(old.id)!==old.epoch)affected.add(old.id);
+  }
   if(ctx.classId&&!state.classes.some(c=>c.id===ctx.classId))ctx.classId='';
   Object.assign(ctx.state,state);
-  if(active&&lost){ctx.settings={};}
-  if(active&&lost&&mode!=='switch'){
+  if(reset)ctx.settings={};
+  if(reset&&mode!=='switch'){
     closeDialogs();ctx.params={};ctx.view='home';ctx.classId='';
-    toast('课程或分工已更新，已按最新权限显示。');render();return false;
+    toast('课程已更新，已按最新权限显示。');render();return false;
   }
+  if(affected.size&&mode!=='switch'){reviseRoster(affected);return false;}
   return true;
 }
 async function refresh(redraw=true){

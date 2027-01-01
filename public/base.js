@@ -87,6 +87,10 @@ export function hostCommand(action,data={}) {
 }
 export function visit(href){
   const url=new URL(href,location.href);
+  if(href==='/manual/'){
+    const theme=document.documentElement.dataset.theme;
+    if(theme==='night'||theme==='linen')url.searchParams.set('theme',theme==='night'?'dark':'light');
+  }
   if(!['https:','http:'].includes(url.protocol)||url.username||url.password)return toast('只支持普通网页地址');
   if(!hostCommand('external',{url:url.href}))window.open(url.href,'_blank','noopener,noreferrer');
 }
@@ -99,7 +103,7 @@ export function connection() {
     `<p class="note">向管理员获取工作台地址。同一所机构的老师使用同一个地址。</p>${formField('address','机构地址',stored.get('institution'),'required placeholder="https://school.example.org" autocomplete="url"','url')}<p class="hint">连接后在机构的登录页输入账号。体验数据留在本机。</p>`,
     {submit:'前往登录',onSubmit:({address})=>{
       let origin;try{origin=cleanAddress(address);}catch{throw new Error('请输入有效的机构 HTTPS 地址，不带路径或参数。');}
-      stored.set('institution',origin);
+      stored.set('institution',['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname)?null:origin);
       if(!hostCommand('connect',{url:origin}))location.assign(origin+(isAdminApp?'/admin/':'/'));
     }});
   return d;

@@ -10,10 +10,10 @@
   color:var(--ink);background:var(--canvas);-webkit-font-smoothing:antialiased;font-variant-numeric:tabular-nums;
 }
 :root[data-theme=linen]{
-  --brand:#2358bd;--brand2:#143f94;--ink:#20242d;--muted:#575d67;--canvas:#fbf9f5;
-  --soft:#edf1f9;--rule:#e8e3da;--line:#dfd8cc;--paper:#fffefa;--card:#fffefa;--tile:#fffdfa;
-  --sidebar:#f3efe7;--shadow:inset 0 0 0 1px #e8e1d6;--pop:0 3px 12px #65564514;
-  --desk:#faf8f3;--radius:12px;--control:9px;
+  --brand:#1260cf;--brand2:#0c4eaa;--ink:#1a1e27;--muted:#555f73;--canvas:#fbfaf6;
+  --soft:#e4edff;--rule:#ebe6dc;--line:#e4dfd5;--paper:#fffefa;--card:#fffefa;--tile:#fffdfa;
+  --sidebar:#f4f1eb;--shadow:inset 0 0 0 1px #e4dfd5;--pop:0 3px 12px #65564514;
+  --desk:#fbfaf6;--radius:12px;--control:9px;
 }
 *{box-sizing:border-box;scrollbar-color:#70849c55 transparent;scrollbar-width:thin;caret-color:var(--brand)}
 ::selection{color:#0e3053;background:#bcddff}

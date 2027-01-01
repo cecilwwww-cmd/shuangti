@@ -89,7 +89,7 @@ function settings(ctx){
   const {me,term}=ctx.state,key='notify.'+me.id;
   const item=(k,ico,label,detail='')=>`<button type="button" data-set="${k}">${icon(ico)}<span>${E(label)}${detail?`<small>${E(detail)}</small>`:''}</span>${icon('chevron-right',16)}</button>`;
   const d=modal('设置',`<div class="settings-person">${avatar(me.name)}<div><strong>${E(me.name)}</strong><p>${E(me.username)} · ${ROLE[me.role]}</p></div>${ctx.config.demo?tag('本机体验'):''}</div>
-   <section class="appearance"><h3>外观</h3><div class="schemes">${[['ocean','海蓝'],['linen','米色']].map(([k,v])=>`<button type="button" data-theme-pick="${k}" aria-pressed="${document.documentElement.dataset.theme===k}"><span class="sample"></span>${v}</button>`).join('')}</div></section>
+   <section class="appearance"><h3>外观</h3><div class="schemes">${[['linen','米色'],['ocean','海蓝'],['night','夜间']].map(([k,v])=>`<button type="button" data-theme-pick="${k}" aria-pressed="${document.documentElement.dataset.theme===k}"><span class="sample"></span>${v}</button>`).join('')}</div></section>
    <div class="settings-list">
    ${item('term','calendar-days','课程与历史档案',termFull(term)+(term?.archived?' · 已封存':''))}
    ${item('password','key-round','修改密码')}

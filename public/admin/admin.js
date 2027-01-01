@@ -144,11 +144,18 @@ function issueCard(ctx,{user,code,expiresAt}) {
   };
 }
 
+function showIssuedInvite(ctx,result) {
+  issueCard(ctx,result);
+  // The write has succeeded. A network hiccup when refreshing the list should
+  // never leave a second "issue code" action behind the new invitation.
+  void ctx.refresh().catch(()=>toast('邀请码已生成，名单暂未刷新。请保留邀请码，恢复连接后刷新名单。'));
+}
+
 function invite(ctx,user) {
   if(user) {
     return ask('重新签发邀请码','为 '+user.name+' 重新签发后，旧密码、原邀请码和已登录的会话都会失效。','重新签发',async()=>{
       const result=await ctx.api('/api/users/'+safeId(user.id)+'/invite',{});
-      issueCard(ctx,result);await ctx.refresh();
+      showIssuedInvite(ctx,result);
     });
   }
   modal('邀请老师',field('name','姓名','',60,'autocomplete="off" autofocus')+
@@ -157,7 +164,7 @@ function invite(ctx,user) {
     '<p class="ad-hint">账号使用字母、数字或 . _ @ -。老师收到一次性邀请码后，自行设置密码。</p>',
     {submit:'生成邀请码',onSubmit:async values=>{
       const result=await ctx.api('/api/users',values);
-      issueCard(ctx,result);await ctx.refresh();
+      showIssuedInvite(ctx,result);
     }});
 }
 

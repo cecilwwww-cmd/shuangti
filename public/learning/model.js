@@ -45,7 +45,7 @@ export function passSummary(gates) {
     const pair = [gates[i], gates[3+i]];
     return pair.includes('合格') ? '合格' : pair.includes('不合格') ? '不合格' : '';
   });
-  return {rounds, passed:rounds.filter(x => x === '合格').length, recorded:gates.some(Boolean)};
+  return {rounds, passed:rounds.filter(x => x === '合格').length, recorded:rounds.some(Boolean)};
 }
 export function assessmentProgress(r) {
   const {passed,recorded} = passSummary(gatesOf(r));
@@ -168,14 +168,26 @@ export function matchStudent(path, roster, classId = '', classes = []) {
   // “编号+姓名”可以排除同名，但不允许一个编号掩盖额外姓名或其他学生的编号。
   const who=ids[0] || named[0];
   const allowed=new Set([who.code,...namesOf(who),...classes.map(c=>c.name)].filter(Boolean).map(fold));
-  const own=value=>allowed.has(value) || namesOf(who).some(name=>who.code && fold(name+who.code)===value);
-  const otherId=words.some(t=>/^(?:[a-z]{1,5}\d{3,}|\d{7,})$/.test(t) &&
-    !/^(?:q\d+|(?:19|20)\d{2}[01]\d[0-3]\d(?:\d{6})?)$/.test(t) && !own(t));
+  // 完整匹配了 A-001 一类带分隔符的编号后，不再把其中的 001 当作额外编号。
+  const pieces=new Set([...allowed].filter(a=>tokens.has(a)).flatMap(a=>a.split(/[^\p{L}\p{N}]+/u)));
+  const own=value=>allowed.has(value) || pieces.has(value) ||
+    namesOf(who).some(name=>who.code && fold(name+who.code)===value);
+  const clock=clean.match(/(?:^|[\s_.-])(?:19|20)\d{2}[01]\d[0-3]\d[\s_.-]((?:[01]\d|2[0-3])[0-5]\d[0-5]\d)(?:$|[\s_.-])/)?.[1];
+  const otherId=[...tokens].some(t=>{
+    if (!/\d/.test(t) || own(t) || t===clock ||
+      /^(?:q\d+|(?:19|20)\d{2}[01]\d[0-3]\d(?:\d{6})?)$/.test(t)) return false;
+    if (!/^\d+$/.test(t)) return /^(?:[a-z0-9]+|[a-z]+[.-]\d+)$/.test(t);
+    // ClassIn 的 1_姓名 可以是序号。补零、三位以上或本班同位数的纯数字编号先由老师核对。
+    return /^0\d/.test(t) || t.length>=3 || pool.some(s=>{
+      if (s.classId!==who.classId) return false;
+      const code=fold(s.code);
+      return code.length===t.length && /^\d+$/.test(code);
+    });
+  });
   if(otherId)return {reason:'编号未匹配'};
   if(ids.length && named.length && !named.includes(who)) return {reason:'姓名和编号不一致'};
   const metadata=/^(?:\d+|回放|直播|微信|截图|答疑|语音打卡|打卡|原图|期末测评|期末冲刺|期末闯关|小黑板|课堂练习|课后作业|订正|课前测|出门测|离堂测|课后测|下课测|进门测|入门测|课中[1234一二三四]?|周中[123一二三]?|周末[123一二三]?|加测|第?[0-9一二三四五六七八九十]+(?:讲|题|周|关|次课|节课))+$/;
-  if(words.some(t=>/[\u3400-\u9fff]/.test(t)&&!own(t)&&!metadata.test(t)&&
-    ![...allowed].some(a=>tokens.has(a)&&a.split(/[^\p{L}\p{N}]+/u).includes(t)))) {
+  if(words.some(t=>/[\u3400-\u9fff]/.test(t)&&!own(t)&&!metadata.test(t))) {
     return {reason:'姓名信息有歧义，请指定学生'};
   }
   if(ids.length) {

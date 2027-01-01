@@ -529,7 +529,8 @@ mark { color:var(--mark); background:var(--highlight) }
   #reading :is(#start,#team) .note { padding-block:8px }
   #reading :is(#start,#team) figure .photo img { max-height:68mm }
   #reading :is(#start,#team) figure { margin-top:10px }
-  #changelog .log-items li { font-size:.94rem; line-height:1.56 }
-  #changelog ul.log-items { margin-block: .42rem .6rem }
-  #changelog .log-items li+li { margin-top:.2rem }
+  #changelog .log-items li { font-size:.92rem; line-height:1.48 }
+  #changelog ul.log-items { margin-block: .32rem .45rem }
+  #changelog .log-items li+li { margin-top:.16rem }
+  #changelog section, #changelog section+section { margin-top:10px; padding-top:7px }
 }

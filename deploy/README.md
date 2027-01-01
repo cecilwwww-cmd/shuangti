@@ -115,4 +115,4 @@ ln -sfnT data-2 /var/lib/shuangti/live && systemctl start shuangti
 
 ## 已安装 2.1.0-beta.2 私有同步服务的升级
 
-仅限按原版路径安装的 Ubuntu 24.04 服务器。参见[升级说明](upgrade/README.md)。在源码根目录执行 `python -B deploy/upgrade/build.py`，再加 `--check` 核验副本。构建结果和摘要在 `dist/server/`。如有上版源码，可将 `ST_BETA2_SOURCE` 指向单独检出的上版目录，运行 `python -B deploy/upgrade/test.py` 做隔离测试。请勿给新主机直接套用升级命令。
+v2.1.1 为桌面端更新，已运行 v2.1.0 的服务端无需再升级。仅限按原版路径安装的 Ubuntu 24.04 服务器。请先备份，查阅[升级说明](https://github.com/cecilwwww-cmd/shuangti/tree/v2.1.0/deploy/upgrade)，使用 [v2.1.0 发布页](https://github.com/cecilwwww-cmd/shuangti/releases/tag/v2.1.0)的服务端包。自行构建时，请单独检出 `v2.1.0` 标签的完整源代码，在该版根目录执行 `python -B deploy/upgrade/build.py`，再加 `--check` 核验副本。构建结果和摘要在 `dist/server/`。如有上版源码，可将 `ST_BETA2_SOURCE` 指向单独检出的上版目录，运行 `python -B deploy/upgrade/test.py` 做隔离测试。请勿给新主机直接套用升级命令。

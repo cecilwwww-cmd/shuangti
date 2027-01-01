@@ -4,20 +4,20 @@ const {test}=require('node:test');
 const assert=require('node:assert/strict');
 const vm=require('node:vm');
 
-function setup(){
+function setup(obsidian={}){
   const out={};
   const context={
     module:out,
     require(name) {
       if(name==='electron')return {shell:{}};
-      if(name==='obsidian')return {Plugin:class {},ItemView:class {},Modal:class {},PluginSettingTab:class {}};
+      if(name==='obsidian')return {Plugin:class {},ItemView:class {},Modal:class {},PluginSettingTab:class {},...obsidian};
       if(!name.startsWith('node:'))throw new Error('Unexpected dependency');
       return require(name);
     },
     URL,URLSearchParams, setTimeout,clearTimeout
   };
   vm.runInNewContext(readFileSync(require.resolve('../plugin/main.js'),'utf8')+
-    '\nmodule.exports.test={root,remember,newest,WorkPage};',context);
+    '\nmodule.exports.test={root,remember,newest,WorkPage,ConfigTab};',context);
   return out.exports;
 }
 
@@ -81,4 +81,143 @@ test('恢复演练标签只记角色，不保留会话，也不能带进机构',
     assert.deepEqual({...view.getState()},allowed?{practice:'leader'}:{});
     if(allowed)assert.equal(view.getDisplayText(),'演练 · 组长');
   }
+});
+
+// Capture the real button handlers without a browser, a vault, or a transport.
+function meetingFixture(initial){
+  const dialogs=[],buttons=new Map(),saves=[];
+  const box={
+    empty:()=>buttons.clear(),
+    createDiv(){return this;},createSpan(){return this;},
+    createEl(tag,{text}={}){
+      const el={};
+      if(tag==='button')buttons.set(text,()=>el.onclick());
+      return el;
+    }
+  };
+  class Setting {
+    setName(){return this;}
+    setDesc(){return this;}
+    addToggle(){return this;}
+    addButton(build){
+      build({setButtonText(label){this.label=label;return this;},onClick(fn){buttons.set(this.label,fn);}});
+      return this;
+    }
+  }
+  const Host=setup({Setting,setIcon(){},Modal:class {open(){dialogs.push(this);}}});
+  const host=new Host();
+  host.manifest={version:'fixture'};
+  host.folder='fixture';
+  host.prefs={...initial,theme:'linen'};
+  host.pages=()=>[];
+  host.saveData=async saved=>{saves.push({...saved});};
+  host.makeChannel=code=>({
+    code,begun:false,stopped:false,info:()=>'fixture',
+    begin(){this.begun=true;},shutdown(){this.stopped=true;}
+  });
+  if(initial.cloudCode)host.channel=host.makeChannel(initial.cloudCode);
+  const exit=async route=>{
+    buttons.clear();
+    if(route==='workbench')await host.handle({action:'local'});
+    if(route==='settings'){
+      const settings=new Host.test.ConfigTab(host);
+      settings.containerEl=box;settings.display();
+    }
+    if(route==='failed'){
+      const page=new Host.test.WorkPage({},host);
+      page.contentEl=box;page.message('fixture','fixture',true);
+    }
+    if(route==='channel'){
+      // Use the real error screen but never start a browser, process or socket.
+      const mod={};
+      vm.runInNewContext(readFileSync(require.resolve('../server/cloud.cjs'),'utf8'),{
+        module:mod,process:{platform:'win32'},
+        require(name){
+          if(name==='node:path')return require(name);
+          if(name==='node:fs'||name==='node:child_process'||name==='node:crypto')return {};
+          if(name==='./cloud-profile.cjs'||name==='./meeting-profile.cjs')return {decode:code=>({code})};
+          throw Error('Unexpected dependency');
+        }
+      });
+      const channel=mod.exports(host,{setIcon(){}},host.prefs.cloudCode);
+      channel.state='network';
+      channel.render({contentEl:box,generation:0});
+    }
+    if(route!=='workbench'){
+      assert.ok(!buttons.has('返回本机'));
+      assert.ok(buttons.has('退出同网演示'));
+      await buttons.get('退出同网演示')();
+    }
+    const question=dialogs.pop();
+    assert.equal(question?.heading,'退出同网演示');
+    assert.equal(question.label,'退出演示');
+    return question;
+  };
+  return {host,saves,exit};
+}
+
+for(const [name,initial] of [
+  ['机构码',{origin:'http://127.0.0.1:45678',cloudCode:'STC1-fixture',localOnly:false}],
+  ['HTTPS',{origin:'https://school.example.org',cloudCode:'',localOnly:false}],
+  ['本机',{origin:'',cloudCode:'',localOnly:true}],
+  ['首次打开的本机',{origin:'',cloudCode:'',localOnly:false}],
+  ['本机联调',{origin:'http://127.0.0.1:45679',cloudCode:'',localOnly:false}]
+]){
+  test('同网演示退出确认和恢复原连接 · '+name,async()=>{
+    for(const route of ['workbench','settings','failed','channel']){
+      const {host,saves,exit}=meetingFixture(initial);
+      const original=host.channel;
+      await host.change('','STL1-fixture');
+      if(original)assert.equal(original.stopped,true);
+      const meeting=host.channel;
+      if(route!=='channel')host.prefs.origin='http://127.0.0.1:51234';
+      host.prefs.theme='night';
+      await host.save();
+      const cancelled=await exit(route);
+      assert.equal(host.channel,meeting);
+      assert.ok(!meeting.stopped);
+      assert.equal(saves.length,2);
+      const dialog=await exit(route);
+      assert.notEqual(cancelled,dialog);
+      await dialog.onConfirm();
+      assert.equal(host.meetingReturn,null);
+      assert.equal(meeting.stopped,true);
+      assert.equal(host.prefs.cloudCode,initial.cloudCode);
+      assert.equal(host.prefs.localOnly,initial.localOnly);
+      assert.equal(host.prefs.origin,initial.cloudCode?'':initial.origin);
+      assert.equal(host.prefs.theme,'night');
+      if(initial.cloudCode){
+        assert.notEqual(host.channel,original);
+        assert.equal(host.channel.code,initial.cloudCode);
+        assert.equal(host.channel.begun,true);
+      }else assert.equal(host.channel,null);
+      assert.equal(saves.length,3);
+      for(const saved of saves){
+        assert.equal(saved.cloudCode,initial.cloudCode);
+        assert.equal(saved.origin,initial.origin.startsWith('https:')?initial.origin:'');
+        assert.equal(saved.localOnly,initial.localOnly);
+      }
+    }
+  });
+}
+
+test('更换同网演示后旧确认失效，写入失败可在原会场重试',async()=>{
+  const {host,exit}=meetingFixture({origin:'https://school.example.org',cloudCode:'',localOnly:false});
+  await host.change('','STL1-fixture');
+  const old=await exit('settings');
+  await host.change('','STL1-another');
+  const active=host.channel;
+  await old.onConfirm();
+  assert.equal(host.channel,active);
+  const question=await exit('channel');
+  const save=host.saveData;
+  host.saveData=async()=>{throw Error('fake write failure');};
+  await assert.rejects(question.onConfirm(),/fake write failure/);
+  assert.equal(host.channel,active);
+  assert.equal(host.prefs.cloudCode,'STL1-another');
+  assert.ok(!active.stopped);
+  host.saveData=save;
+  await question.onConfirm();
+  assert.equal(host.prefs.origin,'https://school.example.org');
+  assert.equal(host.meetingReturn,null);
 });

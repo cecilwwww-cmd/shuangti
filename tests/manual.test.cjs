@@ -52,10 +52,10 @@ test('教师邀请、组长分工、登录与升级说明保留角色边界和�
   }
   for(const role of ['联席老师','主讲老师','组长','管理员'])assert(body('intro').includes(role))
   for(const entry of ['粘贴完整邀请','机构连接码','生成设备码','一次性邀请码','HTTPS','本机示例班'])assert(body('start').includes(entry))
-  for(const entry of ['本期在读学生','联席分配','飞书链接','普通任务','升级机构服务'])assert(body('team').includes(entry))
+  for(const entry of ['本期在读学生','联席分配','飞书链接','普通任务','beta.2 机构服务','开通组长前请管理员升级到 v2.1.0','已升级的机构无需重复操作'])assert(body('team').includes(entry))
   assert.match(body('lead'),/主讲只读|对主讲只读/)
   assert.match(body('admin'),/打开教师端/)
-  for(const entry of ['beta.2','beta.1','主控台','直连 2.0','勿覆盖','旧服务'])assert(body('update').includes(entry))
+  for(const entry of ['beta.2','beta.1','主控台','直连 2.0','勿覆盖','beta.2 服务仍可使用联席和主讲','直接连接 v2.1.0 机构服务'])assert(body('update').includes(entry))
   const text=guide.map(x=>body(x.slug)).join('')
   assert.doesNotMatch(text,/STC1-|\bST_[A-Z_]+\b|127\.0\.0\.1|localhost|school\.example\.org|node server\//i)
 })

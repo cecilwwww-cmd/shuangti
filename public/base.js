@@ -4,7 +4,7 @@ export const E = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&a
 export const ROLE = {assistant:'联席老师',lead:'主讲老师',leader:'组长',admin:'管理员'};
 export const isAdminApp = document.body.dataset.surface === 'admin';
 export const embedded = new URLSearchParams(location.search).get('obsidian') === '1';
-export const VERSION = '2.1.0';
+export const VERSION = '2.1.1';
 export const APP = isAdminApp ? '双提主控台' : '双提工作台';
 export function icon(name,size=18) {
   const id = name.replace(/(^|[-_])([a-z0-9])/g,(_,p,x)=>x.toUpperCase());

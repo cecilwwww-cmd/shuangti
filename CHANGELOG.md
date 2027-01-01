@@ -1,3 +1,23 @@
+# 双提工作台正式版 v2.1.1
+
+[官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.1/shuangti-manual-v2.1.1.pdf)
+
+2027-01-02（北京时间）
+
+- 【修复】修复部分 Obsidian 桌面版把有效的同网演示邀请误判为过期的问题。退出演示时恢复此前的连接。
+
+## 如何更新
+
+教师端 v2.1.0-beta.2 起和主控台 v2.1.0 起，请先保存工作，打开「软件更新」点「更新」。自动载入后，回到原仓库重新登录。更早的同步版请按[说明书](https://cecilwwww-cmd.github.io/shuangti/guide/#update)升级旧仓库。直连 2.0 单独保留。
+
+已使用 v2.1.0 机构服务的团队无需升级服务器。仍在使用 beta.2 专用服务的管理员，启用组长前请备份后按[原版升级说明](https://github.com/cecilwwww-cmd/shuangti/tree/v2.1.0/deploy/upgrade)使用 [v2.1.0 服务包](https://github.com/cecilwwww-cmd/shuangti/releases/tag/v2.1.0)升级一次。本次桌面更新不改机构数据。
+
+## 第一次使用
+
+联席、主讲和组长共用 `teacher`。管理员使用 `control`。按系统和芯片选择 ZIP，完整解压，用 Obsidian 桌面版打开对应文件夹。首次使用可点「三人演练」。实际班级由机构管理员发放个人邀请。官网只提供下载和说明。
+
+已在同一台 Windows 电脑上用三个独立的 Obsidian 窗口验证同网邀请和三人协作。macOS 分发包已核验，尚未在实体 Mac 上验证。
+
 # 双提工作台正式版 v2.1.0
 
 [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.0/shuangti-manual-v2.1.0.pdf)

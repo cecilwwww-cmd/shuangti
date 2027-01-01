@@ -329,8 +329,10 @@ async function start(){
     }
     chooseRole(ctx);
   }catch{
-    root.innerHTML=`<section class="splash">${brand()}<p>暂时无法连接服务</p><button class="btn primary" id="retry">重新连接</button><button class="btn" id="change">更换机构地址</button></section>`;
-    $('#retry').onclick=start;$('#change').onclick=connection;
+    const meeting=embedded&&new URLSearchParams(location.search).get('meeting')==='1';
+    root.innerHTML=`<section class="splash">${brand()}<p>${meeting?'暂时连不上同网演示。若主持人已结束演示，请退出并恢复原连接。':'暂时无法连接服务'}</p><button class="btn primary" id="retry">重新连接</button><button class="btn" id="change">${meeting?'退出同网演示':'更换机构地址'}</button></section>`;
+    $('#retry').onclick=start;
+    $('#change').onclick=meeting?()=>hostCommand('local'):connection;
   }
 }
 window.addEventListener('online',syncSoon);

@@ -35,7 +35,7 @@ test('更新日志按公开清单显示完整内容，版本、锚点、筛选�
   })
 })
 
-test('官网清单与发布页供旧教师端读取的前六条、版本和日期一致',()=>{
+test('官网与发布页的当前版本、日期和更新提示一致，最多显示六条',()=>{
   const {history,releaseNotes}=require('../tools/history.cjs')
   const {fromSite,fromGithub,compare}=require('../plugin/updates.cjs')
   const {version,date,items}=history[0]
@@ -47,12 +47,32 @@ test('官网清单与发布页供旧教师端读取的前六条、版本和日�
   assert.equal(github.version,site.version)
   assert.deepEqual(github.items,site.items)
   assert.deepEqual(site.items,items.slice(0,6))
+  // Keep the published 2.1.0 record even when the newest release is a small fix.
   const stable=history.find(item=>item.version==='2.1.0')
+  assert(stable)
   assert.equal(stable.date,'2027-01-02')
   assert(stable.items.some(item=>item.text.includes('组长')))
   for(const beta of ['2.1.0-beta.2','2.1.0-beta.1']){
     assert(history.some(item=>item.version===beta))
     assert(compare(version,beta)>0)
+  }
+})
+
+test('单条修复在两端、两种来源均只显示本次变化，保留上版完整记录',()=>{
+  const {fromSite,fromGithub}=require('../plugin/updates.cjs')
+  const prior=require('../tools/history.cjs').history.find(item=>item.version==='2.1.0')
+  const version='2.1.1'
+  const items=[{type:'修复',text:'修复同网演示中证书有效期显示异常的问题。'}]
+  const history=[{version,date:prior.date,items},prior]
+  const {log}=build(history)
+  assert.equal(log.sections.length,2)
+  assert.equal((log.sections[0].html.match(/<li data-kind="修复"/g)||[]).length,1)
+  assert.equal((log.sections[1].html.match(/<li data-kind=/g)||[]).length,prior.items.length)
+  const body=['# 双提工作台 v'+version,'','- 【修复】'+items[0].text,'','## 安装','请先保存工作。'].join('\r\n')
+  const list=[{tag_name:'v'+version,draft:false,prerelease:false,body}]
+  for(const edition of ['teacher','control']){
+    assert.deepEqual(fromSite({format:1,version,history},edition).items,items)
+    assert.deepEqual(fromGithub(list,true,edition).items,items)
   }
 })
 

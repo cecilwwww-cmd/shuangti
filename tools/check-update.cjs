@@ -12,8 +12,9 @@ const {values}=parseArgs({options:{dist:{type:'string'},beta2:{type:'string'}}})
 const {version}=require('../package.json');
 const client=require('../plugin/updates.cjs');
 const {install}=require('../plugin/upgrade.cjs');
-const {history}=require('./history.cjs');
-const previous=values.beta2?'2.1.0-beta.2':history[1].version;
+const {history,releaseNotes}=require('./history.cjs');
+const beta2='2.1.0-beta.2';
+const body=releaseNotes();
 const dist=path.resolve(values.dist||path.join(__dirname,'..','dist'));
 const feed=JSON.parse(fs.readFileSync(path.join(dist,'site','updates.json'),'utf8'));
 const editions=['teacher','control'];
@@ -33,7 +34,7 @@ function original(dir){
   assert.equal(createHash('sha256').update(bytes).digest('hex'),
     '73fb98e5fd590205045f1065d0109c60f94cdb147f4d852718058fab85996995','Expected published beta.2 update');
   const pkg=JSON.parse(gunzipSync(bytes));
-  assert.equal(pkg.version,previous);
+  assert.equal(pkg.version,beta2);
   for(const [name,encoded] of Object.entries(pkg.files)){
     const file=path.join(dir,name);
     fs.mkdirSync(path.dirname(file),{recursive:true});
@@ -56,7 +57,7 @@ async function oldData(dir,data){
       queries.push('SELECT '+names(columns)+' FROM '+table+' ORDER BY '+names(keys));
     }
     await require(path.join(dir,'server','demo.cjs')).seed(old);
-    assert.equal(old.meta('release'),previous);
+    assert.equal(old.meta('release'),beta2);
     assert(old.get('SELECT count(*) AS n FROM files').n>0);
     rows=read(old);
     instance=old.meta('instance');
@@ -75,9 +76,10 @@ async function oldData(dir,data){
   };
 }
 async function run(work,edition){
-  // beta.2 could update teachers only. Simulate the new control client with an
-  // older synthetic manifest so its online path is checked before the next release.
+  // The optional beta.2 fixture covers teachers only. Keep checking control
+  // against the previous release even when this older teacher fixture is used.
   const teacher=edition==='teacher';
+  const previous=teacher&&values.beta2?beta2:history[1].version;
   const old=teacher?original(path.join(work.path,'reference')):{client,install};
   const asset=assets.find(item=>item.name===label(edition)).bytes;
   const wrong=assets.find(item=>item.name!==label(edition)).bytes;
@@ -92,9 +94,11 @@ async function run(work,edition){
   const mirror=await old.client.latest(async({url})=>{
     if(url.endsWith('/updates.json'))return {status:503};
     assert.equal(url,'https://api.github.com/repos/cecilwwww-cmd/shuangti/releases?per_page=20');
-    return {status:200,json:[{tag_name:'v'+version,draft:false,prerelease:false,
+    return {status:200,json:[{tag_name:'v'+version,draft:false,prerelease:false,body,
       assets:assets.map(({name,size,state,digest})=>({name,size,state,digest}))}]};
   },previous,edition);
+  assert.equal(mirror.version,version);
+  assert.deepEqual(mirror.items,result.items);
   assert.deepEqual(mirror.patch,result.patch);
   const bytes=await old.client.download(async req=>{
     assert.equal(req.url,url);

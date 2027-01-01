@@ -376,7 +376,8 @@ class WorkPage extends ItemView {
     if(retry){
       box.createEl('button',{text:'重试',cls:'mod-cta'}).onclick=()=>this.loadPage();
       box.createEl('button',{text:'连接机构'}).onclick=()=>this.host.address();
-      if(this.host.prefs.origin||this.host.channel||this.host.invalidProfile)box.createEl('button',{text:'返回本机'}).onclick=()=>this.host.change('');
+      if(this.host.prefs.origin||this.host.channel||this.host.invalidProfile)
+        box.createEl('button',{text:this.host.meetingReturn?'退出同网演示':'返回本机'}).onclick=()=>this.host.handle({action:'local'});
       box.createEl('button',{text:'查看安装说明'}).onclick=()=>shell.openExternal(HOMEPAGE+'guide/');
     }
   }
@@ -413,6 +414,7 @@ class WorkPage extends ItemView {
       url.searchParams.set('client',p.manifest.version);
       url.searchParams.set('theme',p.prefs.theme);
       if(p.prefs.origin)url.searchParams.set('institution','1');
+      if(p.meetingReturn)url.searchParams.set('meeting','1');
       if(this.teacherTab)url.searchParams.set('teacherTab','1');
       if(this.practice&&!p.control&&!p.channel&&!p.prefs.origin)url.searchParams.set('practice',this.practice);
       const doc=this.contentEl.ownerDocument;
@@ -490,8 +492,11 @@ class ConfigTab extends PluginSettingTab {
     el.empty();
     new Setting(el).setName('工作台').setDesc(p.channel?p.channel.info():p.prefs.origin|| (p.control?'本机独立主控台':'本机示例班'))
       .addButton(b=>b.setButtonText('连接机构').onClick(()=>p.address()));
-    if(p.prefs.origin||p.channel)new Setting(el).setName('返回本机').setDesc('不会把机构数据复制到本机体验库。')
-      .addButton(b=>b.setButtonText('返回本机').onClick(()=>p.change('')));
+    if(p.prefs.origin||p.channel){
+      const back=p.meetingReturn?'退出同网演示':'返回本机';
+      new Setting(el).setName(back).setDesc(p.meetingReturn?'退出后恢复演示前的连接，演示资料不会带入原工作台。':'不会把机构数据复制到本机体验库。')
+        .addButton(b=>b.setButtonText(back).onClick(()=>p.handle({action:'local'})));
+    }
     if(p.control&&!p.prefs.origin&&!p.channel)new Setting(el).setName('本机联调').setDesc('只在同一台电脑上试用。把地址填入教师端的「连接机构」。重开主控台后请重新复制。')
       .addButton(b=>b.setButtonText('复制地址').onClick(()=>p.copyLocal()));
     new Setting(el).setName('接收更新提醒').setDesc('启动时检查，运行时每 6 小时检查。只读取公开的版本信息。')
@@ -629,7 +634,8 @@ module.exports=class Shuangti extends Plugin {
   save(){
     const saved={...this.prefs,origin:remember(this.prefs.origin)};
     // Temporary rooms are never remembered or substituted for an institution.
-    if(this.meetingReturn&&saved.cloudCode?.startsWith('STL1-'))Object.assign(saved,this.meetingReturn);
+    if(this.meetingReturn&&saved.cloudCode?.startsWith('STL1-'))
+      Object.assign(saved,this.meetingReturn,{origin:remember(this.meetingReturn.origin)});
     return this.saveData(saved);
   }
   async local(){
@@ -686,9 +692,12 @@ module.exports=class Shuangti extends Plugin {
     if(origin)origin=root(origin);
     const before=this.prefs,prior=this.meetingReturn;
     if(cloudCode.startsWith('STL1-')){
-      this.meetingReturn??={origin:remember(before.origin),cloudCode:before.cloudCode||'',localOnly:!!before.localOnly};
+      // Never reuse a closed transport's ephemeral port. A directly selected
+      // local test address can be restored in memory, but save() omits it.
+      this.meetingReturn??={origin:before.cloudCode?'':before.origin||'',cloudCode:before.cloudCode||'',localOnly:!!before.localOnly};
     }else this.meetingReturn=null;
-    this.prefs={...before,origin:cloudCode?'':origin,cloudCode,localOnly:!origin&&!cloudCode};
+    const returning=prior&&prior.origin===origin&&prior.cloudCode===cloudCode;
+    this.prefs={...before,origin:cloudCode?'':origin,cloudCode,localOnly:returning?prior.localOnly:!origin&&!cloudCode};
     try{await this.save();}catch(err){this.prefs=before;this.meetingReturn=prior;next?.shutdown();throw err;}
     this.channel?.shutdown();
     if(!this.control)for(const pane of this.pages())if(pane.teacherTab)pane.leaf.detach();
@@ -819,8 +828,11 @@ module.exports=class Shuangti extends Plugin {
       case 'connect':if(typeof cmd.url==='string')this.address(cmd.url);break;
       case 'local':
         if(this.meetingReturn){
-          const prior=this.meetingReturn;
-          new Question(this,'退出同网演示','这台电脑将离开本次演示，恢复演示前的连接。请先保存未提交的内容。','退出演示',()=>this.change(prior.origin,prior.cloudCode)).open();
+          const prior=this.meetingReturn,current=this.channel;
+          new Question(this,'退出同网演示','这台电脑将离开本次演示，恢复演示前的连接。请先保存未提交的内容。','退出演示',()=>{
+            if(this.ended||this.meetingReturn!==prior||this.channel!==current)return;
+            return this.change(prior.origin,prior.cloudCode);
+          }).open();
           break;
         }
         if(this.prefs.origin||this.channel||this.invalidProfile)new Question(this,'返回本机','本次机构会话将关闭。已保存的课程和档案仍保留在机构服务中。','返回本机',()=>this.change('')).open();

@@ -30,6 +30,22 @@ async function check(){
   const room=await loopback(profile,__dirname);
   try{
     assert.ok(decode(room.code).host===room.address);
+    // Electron 37 returns Invalid Date through the typed getters while
+    // still exposing the valid certificate timestamps as GMT strings.
+    const {mock}=require('node:test');
+    const proto=crypto.X509Certificate.prototype;
+    try{
+      mock.getter(proto,'validFromDate',()=>new Date(NaN));
+      mock.getter(proto,'validToDate',()=>new Date(NaN));
+      assert.equal(decode(room.code).host,room.address);
+      const until=mock.getter(proto,'validTo',()=>new Date(Date.now()-2e3).toUTCString());
+      assert.throws(()=>decode(room.code),/已过期/);
+      until.mock.mockImplementation(()=>new Date(Date.now()+3*86400e3).toUTCString());
+      assert.throws(()=>decode(room.code),/已过期/);
+      until.mock.mockImplementation(()=>undefined);
+      assert.throws(()=>decode(room.code),/已过期/);
+    }finally{mock.restoreAll();}
+
     assert.equal((await ask(room,'GET','/api/health')).payload.demo,false);
     assert.ok((await ask(room,'GET','/api/config')).payload.roles.includes('leader'));
     assert.equal((await ask(room,'GET','/api/health','','','',{origin:'https://example.test'})).status,403);

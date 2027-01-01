@@ -2,7 +2,7 @@
 
 联席收小黑板、记答疑，主讲查看本班学生的原图和讲评，组长安排联席分工。三种身份共用一个教师端。管理员在独立主控台维护账号、学期、班级和学生名单。
 
-**v2.1.0 正式版** · 2027-01-02（北京时间） · [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [使用手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.0/shuangti-manual-v2.1.0.pdf) · [发行说明](CHANGELOG.md)
+**v2.1.1 正式版** · 2027-01-02（北京时间） · [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [使用手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.1/shuangti-manual-v2.1.1.pdf) · [发行说明](CHANGELOG.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="manual/images/home-night.png">
@@ -56,7 +56,7 @@ Mac 版尚待实机验证。已有旧仓库请先看[升级步骤](#从旧版升
 
 教师端和主控台会各自校验更新，两个包不能混装。升级保留原仓库、笔记、个人设置和已有 Copilot。本机数据库首次升级前会先保存快照。两端默认在联网启动和持续运行每 6 小时检查公开版本信息，可在「软件更新」关闭自动检查。
 
-机构服务需由技术管理员另行备份和升级。旧服务仍支持联席和主讲，**启用组长前请同步升级机构服务**。[软件更新说明](https://cecilwwww-cmd.github.io/shuangti/guide/#update) · [更新日志](https://cecilwwww-cmd.github.io/shuangti/guide/#changelog)
+本次桌面更新兼容 v2.1.0 机构服务。仍使用 beta.2 专用同步服务的团队可继续使用联席和主讲。**启用组长前请管理员先备份，按[升级说明](deploy/README.md)将服务升到 v2.1.0。** [软件更新说明](https://cecilwwww-cmd.github.io/shuangti/guide/#update) · [更新日志](https://cecilwwww-cmd.github.io/shuangti/guide/#changelog)
 
 ## 智能助手与讲评
 

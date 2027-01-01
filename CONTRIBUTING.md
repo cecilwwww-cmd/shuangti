@@ -70,14 +70,14 @@ node tests/manual-release.cjs manual --images-only --require-images
 在已审查的 Git 检出目录构建。版本以 `package.json` 和 `plugin/manifest.json` 为准，二者必须一致。手册链接、校验值和版本记录也需一起更新。
 
 1. 查看工作区和 Git 索引，确认没有个人配置、原始聊天、学生图、数据库或密钥。通过所有测试。`tools/audit-release.py` 检查索引和发行包，仍需人工检查提交历史与 PDF。
-2. 创建六个 Obsidian 压缩包与一个共用的教师端更新程序。第一次下载固定版本的 Node.js、Copilot 和对应源码，保存到本机被忽略的 `.cache/`。已有已校验缓存可在 `tools/package.py` 后加 `--offline`。自定义缓存需给打包和核对命令传相同的 `--runtime-cache`。
+2. 创建六个 Obsidian 压缩包，以及各自独立的教师端和主控台更新程序。第一次下载固定版本的 Node.js、Copilot 和对应源码，保存到本机被忽略的 `.cache/`。已有已校验缓存可在 `tools/package.py` 后加 `--offline`。自定义缓存需给打包和核对命令传相同的 `--runtime-cache`。
 3. 从同一份说明书生成 PDF、离线手册和静态站，核对全部发行物。示例版本号按当前发行版替换。
 
 ```sh
 python -B tools/audit-release.py
 python -B tools/package.py
 python -B tools/audit-release.py --expect-zips 6
-node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.0.pdf
+node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.1.pdf
 npm run site
 python -B tools/verify-dist.py
 node tools/check-update.cjs
@@ -85,7 +85,7 @@ node tests/manual-browser.cjs dist/manual --require-images
 node tests/manual-browser.cjs dist/site --require-images
 ```
 
-4. 在全新目录解压安装包。用独立 Obsidian 配置和虚拟资料检查邀请注册、首次设备登记、已有 HTTPS 机构和本机体验。核对联席归档、主讲只读和派任务、组长分配联席和接收普通任务、管理员分班。停用 Copilot 后复核基本教学。分别检查教师端一键更新、同类旧仓库升级和跨类型拦截。按平台记录实机验证情况。
+4. 在全新目录解压安装包。用独立 Obsidian 配置和虚拟资料检查邀请注册、首次设备登记、已有 HTTPS 机构和本机体验。核对联席归档、主讲只读和派任务、组长分配联席和接收普通任务、管理员分班。停用 Copilot 后复核基本教学。分别检查两端一键更新、同类旧仓库升级和跨类型拦截。用 `node tools/meeting/check.cjs` 验证演示邀请的日期兼容性，并在真实 Obsidian 中从邀请激活走完三角色协作后再退出。按平台记录实机验证情况。
 5. `dist/downloads/` 为发布附件。`dist/site/` 可独立发布到静态托管。离线阅读时保持 `dist/manual/` 与 `dist/downloads/` 相邻。不要发布缓存、正在使用的仓库或服务数据，不要将机构的登录入口填进公共站点。
 6. 在发布草稿中比对附件大小、SHA-256 和标签。公开后用未登录的浏览器检查下载页、两类仓库和 PDF，确认当前版本不会被提示重复升级。
 

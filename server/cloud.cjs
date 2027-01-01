@@ -76,7 +76,7 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
       const [icon,title,caption]=screens[this.state];
       setIcon(box.createSpan({cls:'st-org-icon'}),icon);
       box.createEl('h2',{text:title});
-      const note=meeting&&['network','mismatch'].includes(this.state)?'请确认你和主持人在同一局域网，演示仍在进行。会场关闭后，请返回本机。':caption;
+      const note=meeting&&['network','mismatch'].includes(this.state)?'请确认你和主持人在同一局域网，演示仍在进行。演示结束后，点「退出同网演示」恢复原连接。':caption;
       box.createEl('p',{text:note,attr:{role:'status','aria-live':'polite'}});
       const actions=box.createDiv({cls:'st-org-actions'});
       const btn=(label,fn,cta=false)=>{
@@ -94,7 +94,7 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
         const footer=box.createDiv({cls:'st-org-footer'});
         const change=footer.createEl('button',{text:'更换机构',attr:{type:'button'}});
         change.onclick=()=>h.address();
-        const back=footer.createEl('button',{text:'返回本机',attr:{type:'button'}});
+        const back=footer.createEl('button',{text:meeting?'退出同网演示':'返回本机',attr:{type:'button'}});
         back.onclick=()=>h.handle({action:'local'});
       }
     };

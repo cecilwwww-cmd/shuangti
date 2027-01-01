@@ -1,0 +1,6 @@
+# 替换为机构专用域名，与 shuangti.service 中的 ST_PUBLIC_URL 一致。
+sync.example.org {
+	# HTTP 上游默认保留 Host，text/event-stream 会立即转发。
+	# 所有路径共用同一来源，包括 /admin/、/manual/、图片和 /api/events。
+	reverse_proxy 127.0.0.1:4317
+}

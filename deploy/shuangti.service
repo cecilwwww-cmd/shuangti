@@ -1,0 +1,34 @@
+[Unit]
+Description=Shuangti sync service
+After=network.target
+RequiresMountsFor=/var/lib/shuangti /opt/shuangti
+
+[Service]
+Type=exec
+User=shuangti
+Group=shuangti
+WorkingDirectory=/opt/shuangti/current
+Environment=ST_HOST=127.0.0.1
+Environment=PORT=4317
+Environment=ST_PUBLIC_URL=https://sync.example.org
+Environment=ST_DATA_DIR=/var/lib/shuangti/live
+UnsetEnvironment=ST_AI_URL ST_AI_KEY ST_AI_MODEL
+# 只启动已初始化的库。首次开通请按 README 在私密终端完成。
+ExecStartPre=/usr/bin/test -s ${ST_DATA_DIR}/production/shuangti.sqlite
+ExecStart=/usr/bin/node server/index.cjs
+Restart=on-failure
+RestartSec=5s
+TimeoutStopSec=120s
+UMask=0077
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+ReadWritePaths=/var/lib/shuangti
+LimitCORE=0
+# CLI 首次开通码写到 stdout，禁止转存到 journal。
+StandardOutput=null
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target

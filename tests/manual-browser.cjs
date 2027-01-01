@@ -63,7 +63,7 @@ async function checkPhoto(page,selector,key,dark=false) {
   const file = '/images/'+key+(dark && nights.has(key)?'-night':'')+'.png'
   await page.waitForFunction(({selector,file})=>{
     const img = document.querySelector(selector)
-    return img?.complete && img.naturalWidth>0 && img.currentSrc.endsWith(file)
+    return img?.complete && img.naturalWidth>0 && img.currentSrc.endsWith(file) && getComputedStyle(img).visibility!=='hidden'
   },{selector,file}).catch(error=>{
     throw Error(selector+' 未加载预期截图 '+file+'，'+error.message)
   })
@@ -253,6 +253,41 @@ async function run(browser) {
   await http.locator('article h1').waitFor()
   await http.close()
   stats.push('子路径离线加载通过')
+  if (nights.has('home') && available.includes('home')) {
+    // 暂停网络图片，确保旧图不会在新背景上继续显示。来回快速点击后也应出现正确的图。
+    const slow=await browser.newPage({locale:'zh-CN',viewport:vp(1280)})
+    slow.setDefaultTimeout(7000)
+    const old=slow.locator('.hero-photo img')
+    let resume
+    const pending=new Promise(resolve=>{resume=resolve})
+    await slow.route('**/*',async route=>{
+      const req=route.request().url()
+      if(!req.startsWith(base))return route.abort()
+      const rel=decodeURIComponent(new URL(req).pathname.slice('/shuangti/'.length)) || 'index.html'
+      const file=path.resolve(target,rel)
+      if(!file.startsWith(target+path.sep)||!fs.existsSync(file))return route.abort()
+      if(rel==='images/home-night.png')await pending
+      return route.fulfill({path:file})
+    })
+    try {
+      await slow.goto(base+(website?'':front))
+      await checkPhoto(slow,'.hero-photo img','home')
+      const height=await old.evaluate(e=>e.offsetHeight)
+      const request=slow.waitForRequest(base+'images/home-night.png')
+      await slow.locator('#theme').click()
+      await request
+      assert.equal(await old.evaluate(e=>getComputedStyle(e).visibility),'hidden')
+      assert.equal(await old.evaluate(e=>e.offsetHeight),height)
+      await slow.locator('#theme').click()
+      await checkPhoto(slow,'.hero-photo img','home')
+      await slow.locator('#theme').click()
+      resume()
+      await checkPhoto(slow,'.hero-photo img','home',true)
+      await slow.locator('#theme').click()
+      await checkPhoto(slow,'.hero-photo img','home')
+      stats.push('慢网切色、连续切换和画面高度保持通过')
+    } finally {resume();await slow.close()}
+  }
 }
 async function printPDF(browser, file) {
   const pdf=await browser.newPage({locale:'zh-CN',viewport:vp(665,994),offline:true})

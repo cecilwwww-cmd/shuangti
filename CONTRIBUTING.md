@@ -77,7 +77,7 @@ node tests/manual-release.cjs manual --images-only --require-images
 python -B tools/audit-release.py
 python -B tools/package.py
 python -B tools/audit-release.py --expect-zips 6
-node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.1.pdf
+node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.2.pdf
 npm run site
 python -B tools/verify-dist.py
 node tools/check-update.cjs
@@ -85,7 +85,7 @@ node tests/manual-browser.cjs dist/manual --require-images
 node tests/manual-browser.cjs dist/site --require-images
 ```
 
-4. 在全新目录解压安装包。用独立 Obsidian 配置和虚拟资料检查邀请注册、首次设备登记、已有 HTTPS 机构和本机体验。核对联席归档、主讲只读和派任务、组长分配联席和接收普通任务、管理员分班。停用 Copilot 后复核基本教学。分别检查两端一键更新、同类旧仓库升级和跨类型拦截。用 `node tools/meeting/check.cjs` 验证演示邀请的日期兼容性，并在真实 Obsidian 中从邀请激活走完三角色协作后再退出。按平台记录实机验证情况。
+4. 在全新目录解压安装包。用独立 Obsidian 配置和虚拟资料检查邀请注册、首次设备登记、已有 HTTPS 机构和本机体验。核对联席归档、主讲只读和派任务、组长分配联席、派发普通任务和查看独立反馈、管理员分班。停用 Copilot 后复核基本教学。分别检查两端一键更新、同类旧仓库升级和跨类型拦截。用 `node tools/meeting/check.cjs` 验证演示邀请的日期兼容性，并在真实 Obsidian 中从邀请激活走完三角色协作后再退出。按平台记录实机验证情况。
 5. `dist/downloads/` 为发布附件。`dist/site/` 可独立发布到静态托管。离线阅读时保持 `dist/manual/` 与 `dist/downloads/` 相邻。不要发布缓存、正在使用的仓库或服务数据，不要将机构的登录入口填进公共站点。
 6. 在发布草稿中比对附件大小、SHA-256 和标签。公开后用未登录的浏览器检查下载页、两类仓库和 PDF，确认当前版本不会被提示重复升级。
 

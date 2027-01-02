@@ -154,11 +154,11 @@
     const allRegistered=result.users.every(x=>x.activated);
     const reply=r=>r.finished?'已完成':r.replied?'待标记完成':r.sent?'待写反馈':'待主讲布置';
     const marking='把小问编号旁的『未判』改成『错误』，填写讲评与建议，保存。';
-    const pending=[!leader.finished?'组长':'',!assistant.finished?'联席':''].filter(Boolean).join('和');
+    const pending=[!leader.finished?'组长点「任务与反馈 → 收到的」':'',!assistant.finished?'联席点「收到的任务」':''].filter(Boolean).join('，');
     const steps=[
       ['assign',result.assigned,
         result.assigned?'予安已分给陆知夏。':'把予安 A103 分给陆知夏。',
-        '请组长打开「联席分配」，把予安 A103 分给陆知夏，再到联席端核对名单。'],
+        '请组长打开「联席分配」，把予安 A103 分给陆知夏，再到联席端核对名单。也可点老师卡片上的「发任务」直接安排跟进。'],
       ['tasks',sent,
         sent?'已发给组长和联席。':leader.sent?'还需发给联席。':assistant.sent?'还需发给组长。':'点「同时发给多人」，选组长和联席。',
         leader.sent||assistant.sent?'请主讲再给'+(leader.sent?'联席':'组长')+'发一项任务。':
@@ -166,7 +166,7 @@
       ['feedback',finished,
         finished?'两人都已提交文字反馈并标记完成。':
         !leader.sent&&!assistant.sent?'组长和联席各写一份反馈，勾选「标记完成」。':'组长'+reply(leader)+'　·　联席'+reply(assistant),
-        '请'+pending+'打开「收到的任务」，写下反馈，勾选「标记完成」并点「提交反馈」。'],
+        pending+'。写下反馈，勾选「标记完成」并点「提交反馈」。'],
       ['boards',result.reviewed,
         result.reviewed?'讲评已保存，请主讲在档案中核对。':
         !result.boards?'拖入予安的小黑板，再点「编辑讲评」。':

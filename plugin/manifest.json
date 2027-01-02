@@ -1,7 +1,7 @@
 {
   "id": "shuangti-sync",
   "name": "双提工作台",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "minAppVersion": "1.11.4",
   "description": "双提工作台正式版。联席老师、主讲老师和组长共用教师端，支持机构邀请、教学档案、任务和消息。",
   "author": "Shuangti Contributors",

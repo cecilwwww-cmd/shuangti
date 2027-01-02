@@ -159,7 +159,12 @@ function deliverToPage(web,pageURL,name,detail){
   const u=new URL(pageURL);
   const data=JSON.stringify([u.origin,u.pathname,name,detail]).replace(/</g,'\\u003c')
     .replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
-  return web.executeJavaScript('(([o,p,t,d])=>location.origin===o&&location.pathname===p&&window.dispatchEvent(new CustomEvent(t,{detail:d})))('+data+')');
+  return web.executeJavaScript(`(([o,p,t,d])=>{
+    if(location.origin!==o||location.pathname!==p)return false;
+    const event=new CustomEvent(t,{detail:d,cancelable:t==='st-notification'});
+    window.dispatchEvent(event);
+    return !event.cancelable||event.defaultPrevented;
+  })(${data})`);
 }
 
 class UpdateCenter extends Modal {
@@ -428,6 +433,15 @@ class WorkPage extends ItemView {
         if(current())this.message('暂时无法打开工作台',p.prefs.origin?'请检查网络或机构地址 '+origin:'请确认已解压整个仓库，并选择了匹配的设备版本。',true);
       };
       const trusted=value=>{try{const u=new URL(value);return u.origin===origin&&u.pathname===url.pathname;}catch{return false;}};
+      const openNotice=async key=>{
+        if(!current()||!trusted(web.getURL()))return;
+        // Only reveal this exact tab if its current login still accepts the click.
+        const accepted=await deliverToPage(web,url.href,'st-notification',key);
+        if(accepted&&current()&&trusted(web.getURL())){
+          await p.app.workspace.revealLeaf(this.leaf);
+          doc.defaultView?.focus();
+        }
+      };
       for(const event of ['did-navigate','will-navigate','did-redirect-navigation'])web.addEventListener(event,e=>{
         if(current()&&e.isMainFrame!==false&&e.url&&!trusted(e.url)){e.preventDefault();failed();}
       });
@@ -473,7 +487,7 @@ class WorkPage extends ItemView {
             new Notice(p.control?'这是主控台中的独立教师标签。连接设置请回主控台，智能助手请打开双提教师端。':'演练仅使用虚拟班级。连接机构或使用助手，请回到双提工作台标签。');
             return;
           }
-          void p.handle(cmd,origin).catch(()=>new Notice('没有完成该操作，请重试。'));
+          void p.handle(cmd,origin,openNotice).catch(()=>new Notice('没有完成该操作，请重试。'));
         }catch{/* ignore text or messages from other frames */}
       });
       this.contentEl.empty();this.web=web;
@@ -819,7 +833,7 @@ module.exports=class Shuangti extends Plugin {
       if(!this.ended&&!this.updatesDialog?.closed)this.updatesDialog?.paint();
     }
   }
-  async handle(cmd,origin){
+  async handle(cmd,origin,openNotice){
     if(this.ended)return;
     switch(cmd.action){
       case 'theme':
@@ -840,7 +854,15 @@ module.exports=class Shuangti extends Plugin {
       case 'activated':if(!this.prefs.origin)this.firstCode='';break;
       case 'notify':
         if(typeof cmd.text==='string'&&/^\d{1,8} (?:条新消息|项新任务|项任务有反馈|位新学生|份新资料)(?:，\d{1,8} (?:条新消息|项新任务|项任务有反馈|位新学生|份新资料)){0,4}$/.test(cmd.text)){
-          try{new Notification('双提工作台',{body:cmd.text,tag:ID});}catch{new Notice(cmd.text);}
+          const match=typeof cmd.key==='string'&&/^(in|out|other)\.[0-9a-f-]{36}$/.exec(cmd.key);
+          if(cmd.key!==undefined&&!match)break;
+          try{
+            const notice=new Notification('双提工作台',{body:cmd.text,tag:match?ID+'-'+match[1]:ID});
+            if(match&&openNotice)notice.onclick=event=>{
+              event?.preventDefault();
+              return openNotice(cmd.key).catch(()=>{});
+            };
+          }catch{new Notice(cmd.text);}
         }break;
       case 'release':void this.check(true);break;
       case 'external':{

@@ -1,3 +1,21 @@
+# 双提工作台正式版 v2.1.2
+
+[官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.2/shuangti-manual-v2.1.2.pdf)
+
+2027-01-02（北京时间）
+
+- 【新增】组长在首页或「联席分配」的老师卡片上点「发任务」，可单发或同时发给多位老师。每人独立反馈。
+- 【调整】组长在「任务与反馈」中分开查看「收到的」和「我发出的」，可按进行中、已完成或全部筛选。个人待办仍只对本人可见。
+- 【修复】老师提交进度时，即使还没标记完成，发起人也能收到反馈提醒。
+
+## 如何更新
+
+在原来的 Obsidian 仓库里先保存工作，点「软件更新 → 更新」。等待程序重新载入，按提示重新登录。教师端 v2.1.0-beta.2 起、主控台 v2.1.0 起支持此操作。其他版本见[升级说明](https://cecilwwww-cmd.github.io/shuangti/guide/#update)，请勿用新下载的 ZIP 覆盖旧仓库。
+
+本次为桌面更新。使用双提专用连接且机构服务已是 v2.1.0 时，直接更新桌面端即可。仍在运行 beta.2 的机构，开通组长前请管理员核对备份，按[升级说明](https://github.com/cecilwwww-cmd/shuangti/tree/v2.1.0/deploy/upgrade)把机构服务升至 [v2.1.0](https://github.com/cecilwwww-cmd/shuangti/releases/tag/v2.1.0)。使用自建 HTTPS 网页服务的团队请同步更新网页资源。
+
+组长发的是普通任务，不会附加学生档案或原图。需要关联原题时，由本班主讲单独发给负责联席。请在「我发出的」查看每位接收人的进度。
+
 # 双提工作台正式版 v2.1.1
 
 [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.1/shuangti-manual-v2.1.1.pdf)

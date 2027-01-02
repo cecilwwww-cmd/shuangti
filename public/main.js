@@ -138,23 +138,56 @@ async function go(view,params={}){
   const heading=$('#page h1')||$('#page');
   if(heading&&!$('dialog[open]')){heading.tabIndex=-1;heading.focus({preventScroll:true});}
 }
+// Keep routes in the current account and term only. The host echoes an opaque
+// key to the originating page, never a URL, user ID, or task content.
+function openNotice(key){
+  if(!active||busyRoute||typeof key!=='string')return false;
+  const kind=key.split('.')[0],target=ctx.settings.notices?.get(kind);
+  if(!target||target.key!==key||target.me!==ctx.state.me.id||target.term!==ctx.state.term?.id)return false;
+  ctx.settings.notices.delete(kind);
+  if(!embedded)window.focus();
+  if(hasEdits())toast('已保留当前编辑内容，请完成编辑后再查看提醒。');
+  else ctx.go(target.view,target.params);
+  return true;
+}
+if(embedded)window.addEventListener('st-notification',event=>{
+  if(openNotice(event.detail))event.preventDefault();
+});
+function desktopNotice(kind,text,view,params={}){
+  if(!text)return;
+  try{
+    const key=kind+'.'+crypto.randomUUID();
+    const notices=ctx.settings.notices??=new Map();
+    notices.set(kind,{key,view,params,me:ctx.state.me.id,term:ctx.state.term?.id});
+    if(!hostCommand('notify',{text,key})&&window.Notification?.permission==='granted'){
+      const notice=new Notification(APP,{body:text,tag:'shuangti-'+kind});
+      notice.onclick=event=>{event?.preventDefault();openNotice(key);};
+    }
+  }catch{/* Desktop reminders are optional. Keep the in-app alert and sync. */}
+}
 function notify(state){
   const mine=state.me.id;
-  const fresh=(list,old)=>list.filter(item=>item.toId===mine&&!old.some(x=>x.id===item.id)&&!item.done&&!item.read);
-  const count=fresh(state.messages,ctx.state.messages).length;
-  const tasks=fresh(state.tasks,ctx.state.tasks).length;
-  const replies=state.tasks.filter(t=>t.fromId===mine&&t.done&&ctx.state.tasks.some(o=>o.id===t.id&&!o.done)).length;
+  const oldMessages=new Set(ctx.state.messages.map(m=>m.id));
+  const count=state.messages.filter(m=>m.toId===mine&&!m.read&&!oldMessages.has(m.id)).length;
+  const oldTasks=new Map(ctx.state.tasks.map(t=>[t.id,t]));
+  const tasks=state.tasks.filter(t=>t.toId===mine&&!t.done&&!oldTasks.has(t.id)).length;
+  const replies=state.tasks.filter(t=>{
+    const old=oldTasks.get(t.id);
+    return t.fromId===mine&&old&&((t.done&&!old.done)||t.feedback!==old.feedback);
+  }).length;
   const previousIds=new Set(ctx.state.students.map(p=>p.id));
   const assigned=state.students.filter(s=>s.active!==false&&!previousIds.has(s.id)).length;
   const links=state.links.filter(l=>l.active!==false&&l.fromId!==mine&&!ctx.state.links.some(p=>p.id===l.id&&p.active!==false)).length;
-  const desc=[count?`${count} 条新消息`:'',tasks?`${tasks} 项新任务`:'',replies?`${replies} 项任务有反馈`:'',assigned&&['assistant','leader'].includes(ctx.role)?`${assigned} 位新学生`:'',links?`${links} 份新资料`:''].filter(Boolean).join('，');
+  const pupils=assigned&&['assistant','leader'].includes(ctx.role);
+  const other=[count?`${count} 条新消息`:'',pupils?`${assigned} 位新学生`:'',links?`${links} 份新资料`:''].filter(Boolean).join('，');
+  const incoming=tasks?`${tasks} 项新任务`:'',outgoing=replies?`${replies} 项任务有反馈`:'';
+  const desc=[incoming,outgoing,other].filter(Boolean).join('，');
   if(!desc)return;
   toast(desc);
   if(stored.get('notify.'+mine)==='yes'){
-    if(!hostCommand('notify',{text:desc})&&window.Notification?.permission==='granted'){
-      const notice=new Notification(APP,{body:desc,tag:'shuangti'});
-      notice.onclick=()=>{window.focus();go(count?'messages':tasks||replies?'tasks':assigned?'students':'links');};
-    }
+    desktopNotice('other',other,count?'messages':pupils?'students':'links');
+    desktopNotice('in',incoming,'tasks',ctx.role==='leader'?{direction:'in',tab:'open'}:{tab:'open'});
+    desktopNotice('out',outgoing,'tasks',ctx.role==='leader'?{direction:'out',tab:'all'}:{tab:'all'});
   }
 }
 // Replace the visible roster immediately after a transfer. Unrelated drafts never
@@ -226,8 +259,9 @@ async function loadState(id,mode='manual',target=ctx.view,intent=route){
   if(active&&state.me.id!==ctx.state.me?.id){expire('浏览器中账号已切换，请重新登录。');return false;}
   const same=ctx.state.term?.id===state.term?.id;
   if(mode==='live'&&same&&ctx.state.version===state.version&&!!state.compact===!!ctx.state.compact)return false;
-  if(mode==='live'&&active&&same)notify(state);
   const reset=active&&(!same||(!ctx.state.term?.archived&&state.term?.archived));
+  // A refresh after saving can reach the same revision before the event stream.
+  if(active&&!reset&&mode!=='switch'&&ctx.state.version!==state.version)notify(state);
   const affected=new Set();
   if(active&&!reset&&ctx.role!=='admin'){
     const epochs=new Map(state.students.map(s=>[s.id,s.epoch]));

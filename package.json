@@ -1,6 +1,6 @@
 {
   "name": "shuangti",
-  "version": "2.1.1",
+  "version": "2.1.2",
   "description": "双提工作台 · 用 Obsidian 协同教学",
   "private": true,
   "license": "MIT",
@@ -13,7 +13,7 @@
     "release": "python tools/package.py",
     "check:update": "node tools/check-update.cjs",
     "smoke": "node tests/flow.cjs && node tests/server-admin-flow.cjs && node tests/learning-ui.cjs && node tests/transfer.cjs && node tests/journey.cjs",
-    "check:collaboration": "node tests/assignment.cjs && node tests/onboarding.cjs && node tests/practice.cjs && node tests/three-roles.cjs",
+    "check:collaboration": "node tests/assignment.cjs && node tests/onboarding.cjs && node tests/practice.cjs && node tests/three-roles.cjs && node tests/leader-tasks.cjs",
     "site": "node tools/build-site.cjs"
   }
 }

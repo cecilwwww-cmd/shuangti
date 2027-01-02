@@ -82,7 +82,7 @@ export function chooseRole(ctx){
   const signal=entry(ctx,0,ctx.config.demo?'选择体验身份':'选择你的身份',`<div class="roles${leader?' with-leader':''}">
     <button data-role="assistant"><span class="entry-symbol">${icon('user-round',31)}</span><strong>联席老师</strong><p>收小黑板，记录答疑</p></button>
     <button data-role="lead"><span class="entry-symbol lead">${icon('presentation',31)}</span><strong>主讲老师</strong><p>看班级学情，安排任务</p></button>
-    ${leader?`<button data-role="leader"><span class="entry-symbol leader">${icon('users-round',31)}</span><strong>组长</strong><p>分配学生，分发资料</p></button>`:''}
+    ${leader?`<button data-role="leader"><span class="entry-symbol leader">${icon('users-round',31)}</span><strong>组长</strong><p>分配学生、任务和资料</p></button>`:''}
     </div>${ctx.config.demo?'':pasteControl()}`,true);
   for(const b of $$('[data-role]'))b.onclick=()=>login(ctx,b.dataset.role);
   if(ctx.config.demo){

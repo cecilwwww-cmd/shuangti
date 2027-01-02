@@ -1,4 +1,5 @@
-import {$,$$,E,avatar,btn,empty,ibtn,icon,modal,option,tag,termFull,toast} from './base.js';
+import {$,$$,E,avatar,btn,contacts,empty,ibtn,icon,modal,option,tag,termFull,toast} from './base.js';
+import {sendTask} from './sharing.js';
 
 const pageSize=80;
 const maxBatch=1500;
@@ -15,6 +16,7 @@ function roster(state){
   const classes=[...state.assignment.classes].sort((a,b)=>order.compare(a.name,b.name));
   const teachers=users.filter(eligible);
   const recipients=new Map(teachers.map(u=>[u.id,u]));
+  const taskContacts=new Set(contacts(state).map(u=>u.id));
   const names=new Map([...(state.users||[]),...users].map(u=>[u.id,u.name]));
   const groups=new Map(classes.map((c,index)=>[c.id,{...c,index}]));
   const byId=new Map(students.map(s=>[s.id,s]));
@@ -37,7 +39,7 @@ function roster(state){
   const label=id=>!id||id===unassigned?'未分配':displayName(id)+
     (recipients.get(id)?.role==='assistant'?'':`（${roleName(id)}）`);
   const className=id=>groups.get(id)?.name||'班级待核对';
-  return {teachers,students,classes,owners,recipients,byId,groups,ownerName,displayName,roleName,label,className};
+  return {teachers,students,classes,owners,recipients,taskContacts,byId,groups,ownerName,displayName,roleName,label,className};
 }
 
 function members(students){
@@ -62,7 +64,9 @@ function teacherCard(model,settings,id,students,total){
       <div><h2>${E(fullName)}</h2><small>${E(model.roleName(id))}</small></div>
       ${tag(groups.length+' 个班',active?'':'amber')}
     </header>
-    <div class="as-number"><strong>${students.length}</strong> 位学生</div>
+    <div class="as-number"><strong>${students.length}</strong> 位学生
+      ${active&&model.taskContacts.has(id)?btn('clipboard-list','发任务',`data-as-task="${E(id)}" aria-label="给${E(fullName)}发任务"`,'text'):''}
+    </div>
     <div class="as-bar" aria-hidden="true">${groups.map(g=>
       `<span class="${g.tone}" style="flex:${g.children.length}" title="${E(g.name)} · ${g.children.length} 人"></span>`).join('')}</div>
     <div class="as-classes">${groups.map(g=>{
@@ -345,6 +349,11 @@ export function renderAssignment(ctx,page){
       if(settings.view!==a.asView)navigate({view:a.asView});
     }else if('asDismiss' in a){settings.notice='';notice();}
     else if('asBrowse' in a)navigate({owner:a.asBrowse,classId:a.asClass||settings.classId});
+    else if('asTask' in a){
+      const id=a.asTask;
+      if(ctx.role==='leader'&&ctx.canSend&&ctx.state.term?.id===term.id&&ctx.state.me.id===me.id&&
+        model.recipients.has(id)&&contacts(ctx.state).some(u=>u.id===id))return sendTask(ctx,null,null,id);
+    }
     else if('asAssign' in a)navigate({target:a.asAssign});
     else if('asExit' in a)navigate({view:'cards'});
     else if('asWaiting' in a||'asReset' in a){

@@ -1,5 +1,5 @@
 import {$,E,icon,btn,ibtn,modal,ask,formField,day,dateShort,toast,runForm,studentName,safeId,empty,teacherName,relevant,inScope,stored} from './base.js';
-import {taskList,openTask,tabs} from './sharing.js';
+import {taskList,openTask,sendTask,tabs} from './sharing.js';
 import {types,qas,newestFirst,assessmentRows,monday,pendingBoard} from './learning/model.js';
 
 function trend(list){
@@ -34,6 +34,27 @@ function editTodo(ctx,t){
    await ctx.api(url+'?termId='+safeId(termId),undefined,'DELETE');d.close();await ctx.refresh();
  });
 }
+function deskTasks(ctx,incoming){
+ const incomingHint=ctx.canSend?'主讲、组长和管理员发来的任务会在这里显示。':'';
+ if(ctx.role!=='leader')return `<div class="between"><h2>收到的任务 ${incoming.length?`<span class="counter">${incoming.length}</span>`:''}</h2>${btn('chevron-right','全部任务','data-nav="tasks"','text reverse')}</div>
+  ${incoming.length?taskList(ctx,incoming.slice(0,4),true):empty('暂无进行中的任务',incomingHint,'clipboard-check')}`;
+ const {me,tasks}=ctx.state,dir=ctx.settings.deskTaskDir==='out'?'out':'in';
+ const sent=tasks.filter(t=>t.fromId===me.id&&!t.done).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
+ const open=dir==='out'?sent:incoming;
+ const done=tasks.filter(t=>t.done&&(dir==='out'?t.fromId:t.toId)===me.id).length;
+ const hint=dir==='in'?incomingHint:ctx.canSend?'发给老师的任务和反馈会在这里显示。':'';
+ return `<div class="stack">
+   <div class="between"><h2>任务</h2><div class="inline wrap">
+     ${btn('chevron-right','全部任务','data-desk-task-tab="all"','text reverse')}
+     ${ctx.canSend?btn('plus','发任务','data-desk-task','primary'):''}
+   </div></div>
+   <div class="between">
+     ${tabs([['in','收到的',incoming.length],['out','我发出的',sent.length]],dir,'data-desk-task-dir')}
+     ${done?btn('','已完成 '+done,'data-desk-task-tab="done"','text'):''}
+   </div>
+ </div>
+ ${open.length?taskList(ctx,open.slice(0,4),true):empty('暂无进行中的任务',done?'点击「已完成」查看任务和反馈。':hint,'clipboard-check')}`;
+}
 export function renderDesk(ctx,page){
  const s=ctx.state, list=inScope(s,ctx.classId).sort(newestFirst),today=day(0),start=monday(today),
  week=list.filter(r=>r.date>=start&&r.date<=today),
@@ -59,8 +80,7 @@ export function renderDesk(ctx,page){
  <div class="columns">
   <div class="column">
   ${todoBox(ctx)}
-  <section class="card work-panel incoming"><div class="between"><h2>收到的任务 ${tasks.length?`<span class="counter">${tasks.length}</span>`:''}</h2>${btn('chevron-right','全部任务','data-nav="tasks"','text reverse')}</div>
-  ${tasks.length?taskList(ctx,tasks.slice(0,4),true):empty('暂无进行中的任务','主讲和管理员发来的任务会在这里显示。','clipboard-check')}</section>
+  <section class="card work-panel incoming">${deskTasks(ctx,tasks)}</section>
   <section class="card work-panel"><div class="between"><h2>最近归档</h2>${btn('chevron-right','全部记录','data-nav="records"','text reverse')}</div>
    <div class="recent-line">${list.slice(0,6).map(r=>`<button data-recent="${E(r.id)}"><span class="tag quiet">${types[r.type]||'记录'}</span><b>${E(studentName(s,r.studentId))}</b><span>${E(r.title)}</span><small>${E(dateShort(r.date))}</small>${icon('chevron-right',14)}</button>`).join('')||empty('还没有教学记录','','files')}</div></section>
   </div>
@@ -84,6 +104,19 @@ export function renderDesk(ctx,page){
  });};
  page.onclick=e=>{
   const el=e.target.closest('button');if(!el)return;
+  if(ctx.role==='leader'){
+    if(el.hasAttribute('data-desk-task')&&ctx.canSend)return sendTask(ctx);
+    const {deskTaskDir,deskTaskTab}=el.dataset;
+    if(deskTaskDir){
+      if(el.getAttribute('aria-pressed')==='true')return;
+      ctx.settings.deskTaskDir=deskTaskDir;
+      const panel=$('.incoming',page);
+      panel.innerHTML=deskTasks(ctx,tasks);
+      $('[data-desk-task-dir][aria-pressed=true]',panel).focus({preventScroll:true});
+      return;
+    }
+    if(deskTaskTab)return ctx.go('tasks',{direction:ctx.settings.deskTaskDir||'in',tab:deskTaskTab});
+  }
   if(el.hasAttribute('data-progress')){
     const [,,view,params]=progress[el.dataset.progress];
     return ctx.go(view,params);

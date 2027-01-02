@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { start } = require('../server/index.cjs');
-const { open, restore } = require('../server/db.cjs');
+const { open, restore, listBackups } = require('../server/db.cjs');
 const { seed } = require('../server/demo.cjs');
 
 const termId = 'autumn';
@@ -142,11 +142,12 @@ test('组长 · 正式库邀约、独立会话、重签停用与备份恢复',as
 });
 
 test('组长 · 旧演示库只增加一位组长，保留原用户和重名账号，重复启动不再增补',async t=>{
+  let previousTask;
   const f = await fixture(t,{},dir=>{
     const db = open(dir,true);
     try {
-      // Simulate a previously seeded demo without a leader extension table.
-      db.raw.exec("DROP VIEW temp.account_users; DROP TABLE leaders");
+      // beta.2 had neither the leader extension nor the pending task index.
+      db.raw.exec("DROP VIEW temp.account_users; DROP TABLE leaders; DROP INDEX task_pending_student");
       db.run("INSERT INTO meta VALUES('seeded','yes')");
       db.run("UPDATE meta SET value='2.1.0-beta.2' WHERE key='release'");
       db.run("INSERT INTO users VALUES ('admin','admin','林老师','admin',NULL,1,'2026-01-01')");
@@ -154,15 +155,25 @@ test('组长 · 旧演示库只增加一位组长，保留原用户和重名账�
       db.run("INSERT INTO terms VALUES ('autumn',2026,'秋','','高中物理',0,'2026-01-01')");
       db.run("INSERT INTO classes VALUES ('class-a','autumn','示例班',NULL)");
       db.run("INSERT INTO students(id,termId,code,name,classId,assistantId,createdAt) VALUES ('x','autumn','1','示例生','class-a','lin','2026-01-02')");
+      db.run(`INSERT INTO tasks(id,termId,title,body,due,fromId,toId,studentId,done,feedback,createdAt,completedAt)
+        VALUES ('old-job','autumn','往期任务','','','admin','lin','x',1,'升级前已回复','2026-01-02','2026-01-03')`);
+      previousTask = db.get("SELECT * FROM tasks WHERE id='old-job'");
     } finally { db.raw.close(); }
   });
   const {username} = f.config.accounts.find(a=>a.role === 'leader');
   assert.notEqual(username,'lin');
   const leader = await f.signed(username);
-  assert.equal((await leader.state()).assignment.students[0].assistantId,'lin');
+  const home = await leader.state();
+  assert.equal(home.assignment.students[0].assistantId,'lin');
+  assert.deepEqual(home.tasks,[]);
+  const {task} = await leader.post('tasks',{...item,toId:'lin'});
+  assert.equal(task.fromId,leader.me.id);
+  assert.equal(task.toId,'lin');
   await f.close();
   const next = await f.launch();
   assert.equal(next.config.accounts.find(a=>a.role === 'leader').username,username);
+  const restarted = await next.signed(username);
+  assert.deepEqual((await restarted.state()).tasks,[task]);
   await next.close();
   const db = open(f.dataDir,true);
   try {
@@ -172,6 +183,8 @@ test('组长 · 旧演示库只增加一位组长，保留原用户和重名账�
     assert.equal(db.get("SELECT passwordHash FROM users WHERE username='lin'").passwordHash,null);
     assert.equal(db.get("SELECT name FROM users WHERE username='lin'").name,'同名联席');
     assert.equal(db.get('SELECT epoch FROM students').epoch,1);
+    assert.deepEqual(db.get("SELECT * FROM tasks WHERE id='old-job'"),previousTask);
+    assert.equal(listBackups(db).filter(row=>row.name.startsWith('upgrade-')).length,1);
     assert.deepEqual(db.all('PRAGMA foreign_key_check'),[]);
   } finally { db.raw.close(); }
 });
@@ -305,6 +318,90 @@ test('组长 · 1500 人跨班转交，末行冲突回滚全部任务，重复�
   assert(!(await lu.state()).tasks.some(x=>x.id.startsWith('job-')));
   await lin.post(route,{...body,students:moved.students.map(({id,epoch})=>({id,epoch}))});
   assert.equal((await lin.state()).version,after.version);
+});
+
+test('组长 · 点选主讲和两位联席，每人独立反馈，并发重试不重发也不覆盖进度',async t=>{
+  const f = await fixture(t);
+  const [lin,zhou,lu,gu,admin] = await Promise.all(['lin','zhou','lu','gu','admin'].map(f.signed));
+  const {user,code} = await admin.post('users',{role:'assistant',username:'spare',name:'未选中的联席'});
+  const spare = f.client('assistant');
+  await spare.activate(user.username,code);
+  assert((await lin.state()).users.some(u=>u.id===user.id && u.canContact));
+  const untouched = await spare.state();
+  const body = {...item,due:'2027-01-08',toIds:['zhou','lu','gu','lu']};
+  const idem = {'Idempotency-Key':'leader-selected-teachers'};
+  const send = ()=>lin.post('tasks',body,200,idem);
+  const results = await Promise.all([send(),send()]);
+  const {tasks} = results[0];
+  assert.equal(results.filter(x=>x.replayed).length,1);
+  assert.deepEqual(results[1].tasks,tasks);
+  assert.deepEqual(recipients(tasks),['gu','lu','zhou']);
+  assert.equal(new Set(ids(tasks)).size,3);
+  for (const task of tasks) {
+    assert.partialDeepStrictEqual(task,{...item,due:body.due,fromId:'lin',studentId:null,recordId:null,
+      done:false,feedback:'',completedAt:null});
+  }
+  const byRecipient = Object.fromEntries(tasks.map(task=>[task.toId,'tasks/'+task.id]));
+  await lin.patch(byRecipient.zhou,{termId,done:true},404);
+  await zhou.patch(byRecipient.lu,{termId,feedback:'代回复'},404);
+  await spare.patch(byRecipient.gu,{termId,done:true},404);
+  const next = await events(t,f,lin);
+  const before = await next();
+  await zhou.patch(byRecipient.zhou,{termId,feedback:'已开始核对'});
+  assert((await next())>before);
+  await lu.patch(byRecipient.lu,{termId,feedback:'已订正',done:true});
+  await gu.patch(byRecipient.gu,{termId,feedback:'明天补交',done:false});
+  const progress = await lin.state();
+  assert.deepEqual(recipients(progress.tasks),['gu','lu','zhou']);
+  const feedback = {zhou:'已开始核对',lu:'已订正',gu:'明天补交'};
+  for (const teacher of [zhou,lu,gu]) {
+    const own = progress.tasks.find(task=>task.toId===teacher.me.id);
+    assert.equal(own.feedback,feedback[teacher.me.id]);
+    assert.equal(own.done,teacher===lu);
+    assert.equal(!!own.completedAt,own.done);
+    const state = await teacher.state();
+    assert.deepEqual(state.tasks.filter(task=>task.fromId==='lin'),[own]);
+  }
+  assert.deepEqual(await spare.state(),untouched);
+  assert((await send()).replayed);
+  await lin.post('tasks',{...body,toIds:['zhou']},409,idem);
+  assert.deepEqual(await lin.state(),progress);
+});
+
+test('组长 · 只派给本期开班主讲，混入跨期接收人或关联档案时整单拒绝',async t=>{
+  const f = await fixture(t);
+  const [lin,zhou,lu,admin] = await Promise.all(['lin','zhou','lu','admin'].map(f.signed));
+  const {term} = await admin.post('terms',{year:2027,season:'春'});
+  const other = term.id;
+  const state = await lin.state(other);
+  assert.deepEqual(ids(state.users.filter(u=>u.canContact)),['gu','lu']);
+  const selected = {...item,termId:other,toIds:['lu','zhou']};
+  const idem = {'Idempotency-Key':'leader-term-selection'};
+  await lin.post('tasks',selected,403,idem);
+  assert.deepEqual(await lin.state(other),state);
+  assert.deepEqual((await lu.state(other)).tasks,[]);
+  await admin.post('classes',{termId:other,name:'新学期班级',leadId:'zhou'});
+  const {tasks} = await lin.post('tasks',selected,200,idem);
+  assert.deepEqual(recipients(tasks),['lu','zhou']);
+  assert.deepEqual((await lin.state()).tasks,[]);
+  const route = 'tasks/'+tasks.find(task=>task.toId==='zhou').id;
+  await zhou.patch(route,{termId,done:true},404);
+  await admin.patch('terms/'+other,{archived:true});
+  await zhou.patch(route,{termId:other,done:true},409);
+  assert.deepEqual((await zhou.state(other)).tasks,tasks.filter(task=>task.toId==='zhou'));
+
+  await lin.post('students/transfer',{termId,assistantId:'lin',students:[{id:'A101',epoch:1}]});
+  const home = await lin.state();
+  assert(home.records.some(row=>row.id==='board-A101'));
+  const batch = {...item,toIds:['zhou','lu']};
+  for (const extra of [{studentId:'A101'},{recordId:'board-A101'},{recordId:'board-A102'}]) {
+    await lin.post('tasks',{...batch,...extra},403);
+  }
+  for (const extra of [{toIds:[]},{all:true},{toId:'gu'}]) await lin.post('tasks',{...batch,...extra},400);
+  assert.deepEqual(await lin.state(),home);
+  const {task} = await lin.post('tasks',{...item,toId:'zhou'});
+  assert.equal(task.toId,'zhou');
+  assert.deepEqual((await zhou.state()).tasks.filter(row=>row.fromId==='lin'),[task]);
 });
 
 test('组长 · 主讲跨班范围、定向群发、独立反馈、私有链接、撤回和实时提醒',async t=>{

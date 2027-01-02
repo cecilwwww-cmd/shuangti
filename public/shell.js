@@ -9,7 +9,7 @@ const allnav={
 };
 allnav.leader=[
   ...allnav.assistant.slice(0,2), ['assignment','联席分配','users-round'],
-  ...allnav.assistant.slice(2).map(item=>item[0]==='tasks'?['tasks','任务','list-checks']:item),
+  ...allnav.assistant.slice(2).map(item=>item[0]==='tasks'?['tasks','任务与反馈','list-checks']:item),
   ['links','资料分发','link-2']
 ];
 const companion=ctx=>ctx.role==='assistant'||ctx.role==='leader';
@@ -48,7 +48,7 @@ function toolbar(ctx){
    ${ibtn('panel-left','展开或收起导航','data-trigger="rail"')}<div class="crumb">${label}</div><span class="spacer"></span>
    ${companion(ctx)&&!teacherTab()?btn('sparkles','智能助手','data-trigger="copilot" aria-label="智能助手"','soft copilot'):''}
    <button class="quick-search" data-trigger="search">${icon('search',16)}查找学生</button>
-   ${ctx.role!=='admin'&&ctx.view!=='assignment'?`<select aria-label="筛选班级" id="class-filter">${option('','全部班级',ctx.classId)}${classes.map(c=>option(c.id,c.name,ctx.classId)).join('')}</select>`:btn('calendar-days',termName(ctx.state.term),'data-trigger="term"','soft')}
+   ${ctx.role!=='admin'&&ctx.view!=='assignment'&&!(ctx.role==='leader'&&ctx.view==='tasks')?`<select aria-label="筛选班级" id="class-filter">${option('','全部班级',ctx.classId)}${classes.map(c=>option(c.id,c.name,ctx.classId)).join('')}</select>`:btn('calendar-days',termName(ctx.state.term),'data-trigger="term"','soft')}
    ${ibtn('refresh-cw','刷新','data-trigger="refresh"')}
    <button aria-label="消息" class="btn icon inbox-button" data-nav="messages">${icon('bell',19)}<span class="dot" data-count="messages" hidden></span></button>
    ${!companion(ctx)?`<button class="userchip" data-trigger="settings">${icon('user-round',17)}<span>${E(ctx.state.me.name)}</span></button>`:''}

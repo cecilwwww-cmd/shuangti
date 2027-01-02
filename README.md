@@ -1,8 +1,8 @@
 # 双提工作台
 
-联席收小黑板、记答疑，主讲查看本班学生的原图和讲评，组长安排联席分工。三种身份共用一个教师端。管理员在独立主控台维护账号、学期、班级和学生名单。
+联席收小黑板、记答疑，主讲查看本班学生的原图和讲评，组长安排联席分工。主讲和组长都能发任务、看反馈。三种身份共用一个教师端。管理员在独立主控台维护账号、学期、班级和学生名单。
 
-**v2.1.1 正式版** · 2027-01-02（北京时间） · [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [使用手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.1/shuangti-manual-v2.1.1.pdf) · [发行说明](CHANGELOG.md)
+**[最新正式版](https://github.com/cecilwwww-cmd/shuangti/releases/latest)** · [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [使用手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [发行说明](CHANGELOG.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="manual/images/home-night.png">
@@ -25,11 +25,15 @@ Mac 版尚待实机验证。已有旧仓库请先看[升级步骤](#从旧版升
 | 身份 | 使用入口 | 主要操作 |
 | --- | --- | --- |
 | 联席老师 | 教师端 | 拖入 ClassIn 图片、文件夹或 ZIP，粘贴企业微信截图，维护本人负责的学生档案，接收任务并反馈。 |
-| 主讲老师 | 教师端 | 只读查看本班学生的原图、答疑和讲评，给联席和组长派任务、查看反馈。 |
-| 组长 | 教师端 | 使用联席工作台，在「联席分配」调整本期在读学生的负责联席，分发飞书链接和消息，接收普通任务。 |
+| 主讲老师 | 教师端 | 只读查看本班学生的原图、答疑和讲评，给联席和组长派任务，也能回复组长发来的任务。 |
+| 组长 | 教师端 | 在「联席分配」调整本期在读学生的负责联席，分发飞书链接和消息，收发普通任务、查看反馈。 |
 | 管理员 | 独立主控台 | 邀请三类老师，开学期、建班、指定主讲、增减学生、安排分工，管理机构备份。 |
 
-组长接收的普通任务不附带其他老师名下学生的详细档案。涉及学生订正的任务请交给负责联席。[组长操作](https://cecilwwww-cmd.github.io/shuangti/guide/#team) · [主讲派任务](https://cecilwwww-cmd.github.io/shuangti/guide/#assign)
+**组长发任务**　在首页点「发任务」，选本期可联系的联席、主讲或其他组长。也可在「联席分配」的同事卡片上点「发任务」。要请几位老师办同一件事，点「同时发给多人」，勾选接收人。写清事项和截止日期，点「发送任务」。每位老师独立反馈。
+
+**组长看反馈**　在左侧「任务与反馈」点「我发出的」查看每个人的反馈，点「收到的」处理别人交办的事。两边都能按「进行中」「已完成」「全部」筛选。个人待办单独记录。已封存学期只读。
+
+组长发的普通任务不能关联学生或附带原记录。收发任务也不会获得其他老师名下的学生档案权限。涉及学生订正时，请主讲单独交给负责联席。[组长操作](https://cecilwwww-cmd.github.io/shuangti/guide/#team/task) · [主讲派任务](https://cecilwwww-cmd.github.io/shuangti/guide/#assign)
 
 ## 机构怎么开通
 
@@ -56,7 +60,7 @@ Mac 版尚待实机验证。已有旧仓库请先看[升级步骤](#从旧版升
 
 教师端和主控台会各自校验更新，两个包不能混装。升级保留原仓库、笔记、个人设置和已有 Copilot。本机数据库首次升级前会先保存快照。两端默认在联网启动和持续运行每 6 小时检查公开版本信息，可在「软件更新」关闭自动检查。
 
-本次桌面更新兼容 v2.1.0 机构服务。仍使用 beta.2 专用同步服务的团队可继续使用联席和主讲。**启用组长前请管理员先备份，按[升级说明](deploy/README.md)将服务升到 v2.1.0。** [软件更新说明](https://cecilwwww-cmd.github.io/shuangti/guide/#update) · [更新日志](https://cecilwwww-cmd.github.io/shuangti/guide/#changelog)
+**机构服务已是 v2.1.0 时，只需更新桌面端到 v2.1.2。** 仍用 beta.2 服务的团队可继续使用联席和主讲。启用组长前，请管理员先备份，按[升级说明](deploy/README.md)将服务升到 v2.1.0。服务只需升级一次。[软件更新说明](https://cecilwwww-cmd.github.io/shuangti/guide/#update) · [更新日志](https://cecilwwww-cmd.github.io/shuangti/guide/#changelog)
 
 ## 智能助手与讲评
 

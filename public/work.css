@@ -265,7 +265,17 @@ dialog::backdrop{background:#16364d40}
 
 .recipient-mode{display:inline-flex;align-items:center;gap:6px;align-self:start;justify-self:start}
 [data-task-people] .people{margin-top:0}
+[data-task-people]>.hint{margin-top:12px}
 .sheet [hidden]{display:none!important}
 .people .tickline span{overflow-wrap:anywhere}
 .people .tickline small{color:var(--muted);font-size:12px}
 @media(max-width:620px){.people-box{grid-template-columns:1fr}}
+.task-filters{border-bottom:1px solid var(--rule);gap:12px 18px;padding-bottom:12px}
+.task-direction{display:flex;gap:20px}
+.task-direction button{position:relative;padding:6px 0;color:var(--muted);font-weight:550;font-size:15px}
+.task-direction button:hover,.task-direction button[aria-pressed=true]{color:var(--brand)}
+.task-direction button[aria-pressed=true]{font-weight:700}
+.task-direction button[aria-pressed=true]::after{content:"";position:absolute;inset:auto 0 -4px;height:3px;border-radius:3px;background:var(--brand)}
+[data-selected-count]{font-weight:600;color:var(--brand)}
+.sheet .notice-band[data-new-feedback]{display:grid;justify-content:stretch;gap:8px;border-radius:10px;padding:14px}
+.sheet [data-new-feedback] .note{color:inherit;overflow-wrap:anywhere;max-height:8em;overflow:auto}

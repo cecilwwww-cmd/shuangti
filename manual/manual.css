@@ -534,4 +534,13 @@ mark { color:var(--mark); background:var(--highlight) }
   #reading #changelog ul.log-items { margin-block:4px 5px }
   #reading #changelog .log-items li { font-size:.89rem; line-height:1.39 }
   #reading #changelog .log-items li+li { margin-top:2px }
+  /* 整册打印时，版本、日期和条目数排在同一行。 */
+  .book-mode #reading #changelog section {
+    display:grid;
+    grid-template-columns:max-content minmax(0,1fr);
+    column-gap:14px;
+    align-items:center;
+  }
+  .book-mode #reading #changelog h2 { margin-bottom:0 }
+  .book-mode #reading #changelog ul.log-items { grid-column:1 / -1; margin-block:3px }
 }

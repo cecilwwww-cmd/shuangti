@@ -102,7 +102,7 @@ function settings(ctx){
    ${item('term','calendar-days','课程与历史档案',termFull(term)+(term?.archived?' · 已封存':''))}
    ${item('password','key-round','修改密码')}
    ${item('notify','bell-ring','桌面消息提醒',stored.get(key)==='yes'?'已开启，工作台运行时提醒':'仅工作台内提醒')}
-   ${teacherTab()?'':item('connect','network','连接机构',ctx.config.demo?'当前为本机体验':ctx.config.meeting?'同网演示':ctx.config.cloudCode?'已连接机构':location.host)}
+   ${teacherTab()?'':item('connect','network','连接机构',ctx.config.demo?'当前为本机体验':ctx.config.meeting?'同网演示':ctx.config.cloudCode?'已连接机构':['127.0.0.1','localhost','[::1]'].includes(location.hostname)?'仅限本机练习':location.host)}
    ${embedded&&!teacherTab()&&new URLSearchParams(location.search).has('institution')?item('local','monitor',ctx.config.meeting?'退出同网演示':'返回本机工作台'):''}
    ${companion(ctx)&&!teacherTab()?item('copilot','sparkles','智能助手','打开所在仓库的 Copilot'):''}
    ${item('help','book-open','使用说明')}

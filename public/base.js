@@ -4,7 +4,7 @@ export const E = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&a
 export const ROLE = {assistant:'联席老师',lead:'主讲老师',leader:'组长',admin:'管理员'};
 export const isAdminApp = document.body.dataset.surface === 'admin';
 export const embedded = new URLSearchParams(location.search).get('obsidian') === '1';
-export const VERSION = '2.1.2';
+export const VERSION = '2.1.3';
 export const APP = isAdminApp ? '双提主控台' : '双提工作台';
 export function icon(name,size=18) {
   const id = name.replace(/(^|[-_])([a-z0-9])/g,(_,p,x)=>x.toUpperCase());
@@ -77,7 +77,10 @@ export function ask(title,text,ok,job){
   return modal(title,`<p class="note">${E(text)}</p>`,{submit:ok,onSubmit:job});
 }
 export function cleanAddress(value) {
-  const u=new URL(value);if((u.protocol!=='https:'&&!(u.protocol==='http:'&&['localhost','127.0.0.1','[::1]'].includes(u.hostname))) ||u.username ||u.password ||u.hash ||u.search ||u.pathname!=='/')throw new Error('请填写机构的 HTTPS 根地址，例如 https://school.example.org');
+  const u=new URL(value);
+  if(u.protocol!=='https:'||u.username||u.password||u.hash||u.search||u.pathname!=='/'||
+     /^(?:127\.|(?:[\w.-]+\.)?localhost\.?$|\[::(?:1|ffff:7f[\da-f]{2}:[\da-f]+)\]$)/i.test(u.hostname))
+    throw new Error('请填写机构的 HTTPS 根地址，例如 https://school.example.org');
   return u.origin;
 }
 // The host only accepts its narrow, documented command list from the current origin.
@@ -104,7 +107,7 @@ export function connection() {
     `<p class="note">向管理员获取工作台地址。同一所机构的老师使用同一个地址。</p>${formField('address','机构地址',stored.get('institution'),'required placeholder="https://school.example.org" autocomplete="url"','url')}<p class="hint">连接后在机构的登录页输入账号。体验数据留在本机。</p>`,
     {submit:'前往登录',onSubmit:({address})=>{
       let origin;try{origin=cleanAddress(address);}catch{throw new Error('请输入有效的机构 HTTPS 地址，不带路径或参数。');}
-      stored.set('institution',['127.0.0.1','localhost','[::1]'].includes(new URL(origin).hostname)?null:origin);
+      stored.set('institution',origin);
       if(!hostCommand('connect',{url:origin}))location.assign(origin+(isAdminApp?'/admin/':'/'));
     }});
   return d;

@@ -2,6 +2,7 @@
 import argparse
 import io
 import gzip
+import hashlib
 import json
 from pathlib import Path
 import struct
@@ -27,7 +28,7 @@ def architecture(program, platform):
         require(cpu==target,'Unexpected Mac processor architecture')
 
 
-def check(file, edition, platform, base, runtime, cp):
+def check(file, edition, platform, base, runtime, cp, assistant):
     teacher=edition=='teacher'
     app_id='.obsidian/plugins/copilot/'
     plugin=build.PLUGIN
@@ -43,6 +44,7 @@ def check(file, edition, platform, base, runtime, cp):
     }
     if teacher:
         expected.update({app_id+k:v for k,v in cp.items()})
+        expected.update({plugin+'runtime/'+k:v for k,v in assistant.items()})
     else:
         m=json.loads(base['manifest.json'])
         m['name']=build.EDITIONS[edition]
@@ -54,12 +56,16 @@ def check(file, edition, platform, base, runtime, cp):
         for rel,source in expected.items():
             name=root+rel
             info=archive.getinfo(name)
-            node=rel.startswith(plugin+'runtime/node')
-            mode=0o100755 if node else 0o100644
+            executable=rel.removeprefix(plugin+'runtime/') in {'node','node.exe','opencode','opencode.exe'}
+            mode=0o100755 if executable else 0o100644
             require(info.file_size==len(source) and info.external_attr>>16==mode,'Wrong size or file mode')
-            require(archive.read(info)==source,'Content mismatch')
-            if node:
+            if executable:
                 architecture(source,platform)
+                with archive.open(info) as stream:
+                    require(hashlib.file_digest(stream,'sha256').digest()==hashlib.sha256(source).digest(),
+                            'Executable content mismatch')
+            else:
+                require(archive.read(info)==source,'Content mismatch')
         if teacher:
             with ZipFile(io.BytesIO(archive.read(root+app_id+'source.zip'))) as upstream:
                 require(upstream.testzip() is None,'Copilot source is corrupt')
@@ -69,6 +75,7 @@ def check(file, edition, platform, base, runtime, cp):
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime-cache',type=Path,default=build.ROOT/'.cache')
+    parser.add_argument('--opencode-cache',type=Path,default=build.OPENCODE_CACHE)
     parser.add_argument('--out',type=Path,default=build.ROOT/'dist/downloads')
     args=parser.parse_args()
     cache=args.runtime_cache
@@ -77,10 +84,12 @@ def main():
     filenames=set()
     for platform in build.PLATFORMS:
         runtime=build.runtime(platform,cache,True)
+        assistant=build.opencode(platform,args.opencode_cache,True,base)
         for edition in build.EDITIONS:
             file=args.out/f'shuangti-{edition}-{platform}-v{build.VERSION}.zip'
-            check(file,edition,platform,base,runtime,cp)
+            check(file,edition,platform,base,runtime,cp,assistant)
             filenames.add(file.name)
+        del assistant
     for edition in build.EDITIONS:
         name=build.patch_filename(edition)
         filenames.add(name)

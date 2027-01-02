@@ -1,4 +1,4 @@
-import {$,$$,E,APP,icon,brand,toast,modal,stored,closeDialogs,hostCommand,embedded,visit,isAdminApp,connection,safeId} from './base.js';
+import {$,$$,E,APP,icon,brand,btn,toast,modal,stored,closeDialogs,hostCommand,embedded,visit,isAdminApp,connection,safeId} from './base.js';
 import {chooseRole,login,confirmCourse} from './auth.js';
 import {shell,installShell,showMessageCount,nav,notifyTask,renderShared} from './shell.js';
 import {renderDesk} from './desk.js';
@@ -364,9 +364,13 @@ async function start(){
     chooseRole(ctx);
   }catch{
     const meeting=embedded&&new URLSearchParams(location.search).get('meeting')==='1';
-    root.innerHTML=`<section class="splash">${brand()}<p>${meeting?'暂时连不上同网演示。若主持人已结束演示，请退出并恢复原连接。':'暂时无法连接服务'}</p><button class="btn primary" id="retry">重新连接</button><button class="btn" id="change">${meeting?'退出同网演示':'更换机构地址'}</button></section>`;
+    root.innerHTML=`<section class="splash">${brand()}<p>${meeting?'暂时连不上同网演示。若主持人已结束演示，请退出并恢复原连接。':'暂时无法连接服务'}</p>
+      ${btn('','重新连接','id="retry"','primary')}
+      ${btn('',meeting?'退出同网演示':'更换机构地址','id="change"')}
+      ${embedded?btn('package-open','软件更新','data-release','text'):''}</section>`;
     $('#retry').onclick=start;
     $('#change').onclick=meeting?()=>hostCommand('local'):connection;
+    if(embedded)$('[data-release]',root).onclick=()=>hostCommand('release');
   }
 }
 window.addEventListener('online',syncSoon);

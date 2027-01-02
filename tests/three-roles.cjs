@@ -51,7 +51,7 @@ async function shot(p,name){
     await p.locator('#feedback.visible').waitFor({state:'hidden'});
   }
   // Never photograph an invitation, credentials or a list of account names.
-  assert.equal(await p.locator('.ad-invite').count(),0);
+  assert.equal(await p.locator('.ad-invite,[data-local-invite]').count(),0);
   const empty=await p.locator('[name=username],#credentials input,.invite-paste textarea')
     .evaluateAll(nodes=>nodes.every(n=>!n.value));
   assert.ok(empty,'截图不得含已填写的登录表单');
@@ -119,22 +119,26 @@ async function invite(admin,p,role){
   const login='trial.'+role;
   secrets.push(login);
   await admin.locator('#page [data-ad=invite]').click();
+  await dialog(admin).locator('[data-invite-practice]').click();
   await field(dialog(admin),'name').fill(teachers[role]);
   await field(dialog(admin),'role').selectOption(role);
   await field(dialog(admin),'username').fill(login);
   await dialog(admin).locator('[type=submit]').click();
-  const invite=await admin.locator('dialog[open] .ad-invite').inputValue();
-  const token=invite.match(/一次性邀请码：([A-F0-9]{30})/)?.[1];
-  assert.ok(token&&invite.includes('仅限本机联调')&&!invite.includes('机构连接码：'));
+  const card=admin.locator('dialog[open] [data-local-invite]');
+  const token=await card.locator('[data-local-code]').textContent();
+  assert.ok(/^[A-F0-9]{30}$/.test(token));
   secrets.push(token);
+  assert.equal(await card.locator('[data-local-role]').textContent(),
+    {lead:'主讲老师',leader:'组长',assistant:'联席老师'}[role]);
+  assert.equal(await card.locator('[data-local-username]').textContent(),login);
+  assert.equal(await dialog(admin).locator('[data-copy],.ad-invite').count(),0);
   await dialog(admin).locator('footer [data-dismiss]').click();
   await admin.locator('tr',{hasText:teachers[role]}).waitFor();
   await p.locator('[data-role="'+role+'"]').click();
   await p.locator('[data-activate]').click();
   if(role==='lead')await shot(p,'01b-registration');
-  await p.locator('.invite-paste summary').click();
-  await p.locator('.invite-paste textarea').fill(invite);
-  await p.locator('[data-filled]').waitFor();
+  await field(p,'username').fill(login);
+  await field(p,'code').fill(token);
   assert.ok(await field(p,'username').inputValue()===login&&await field(p,'code').inputValue()===token);
   await activate(p);
   await p.locator('[data-season=寒]').click();
@@ -445,11 +449,11 @@ async function run(){
     await field(dialog(admin),'season').selectOption('寒');
     await submit(admin);
     await nav(admin,'staff');
-    step('本机正式服务已开通，空库创建寒假物理课程');
+    step('本机练习主控台已开通，空库创建寒假物理课程');
     const ids={};
     for(const role of Object.keys(teachers))ids[role]=await invite(admin,pages[role],role);
     assert.equal(new Set(Object.values(ids)).size,3);
-    step('三位老师分别选择身份、按邀请注册并进入同一课程');
+    step('三位老师分别选择身份，使用本机练习码注册并进入同一课程');
     const id=await establishClass(pages);
     await transfer(pages,id,ids.assistant);
     step('建班、分配、转交，联席自动收到学生，组长个人名单已移除');

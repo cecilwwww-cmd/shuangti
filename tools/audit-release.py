@@ -24,6 +24,7 @@ LIMIT = 8 * 1024 * 1024
 VAULTS = {"双提教师端", "双提主控台"}
 PLUGIN = ".obsidian/plugins/shuangti-sync/"
 COPILOT = ".obsidian/plugins/copilot/"
+ASSISTANT = {"opencode", "opencode.exe", "opencode-LICENSE.txt"}
 DEFAULTS = {".obsidian/app.json", ".obsidian/community-plugins.json", ".obsidian/workspace.json"}
 VENDOR = re.compile(
     r"public/vendor/(?:katex\.min\.(?:css|js)|lucide\.min\.js|(?:KATEX|LUCIDE)-LICENSE\.txt"
@@ -149,6 +150,7 @@ class Audit:
         self.images = {}
         self.files = 0
         self.index_paths = None
+        self.assistant = {}
 
     def flag(self, where, reason):
         self.issues += 1
@@ -192,6 +194,19 @@ class Audit:
             return self.flag(where, "unexpected binary data")
         for number, reason in inspect_text(path, text):
             self.flag(f"{where}:{number}", reason)
+        # Only the staged files can authorize a teacher runtime. Never trust a
+        # manifest supplied by the archive being checked, or read the worktree.
+        if not packaged and path == "public/opencode-license.txt":
+            self.assistant["opencode-LICENSE.txt"] = {(len(data), hashlib.sha256(data).hexdigest())}
+        if not packaged and path == "server/assistant-assets.cjs":
+            try:
+                assets = json.loads(text.strip().removeprefix("module.exports = ").removesuffix(";"))["platforms"]
+                for key in ("windows-x64-baseline", "darwin-arm64", "darwin-x64-baseline"):
+                    name = "opencode.exe" if key.startswith("windows") else "opencode"
+                    item = assets[key]
+                    self.assistant.setdefault(name, set()).add((item["binaryBytes"], item["binarySha256"]))
+            except (ValueError, KeyError, TypeError):
+                self.flag(where, "invalid OpenCode manifest")
         if path.endswith(".json"):
             try:
                 obj = json.loads(text)
@@ -254,6 +269,7 @@ class Audit:
 
     def archive(self, source, label):
         seen, roots = set(), set()
+        assistant = set()
         manifest = False
         with zipfile.ZipFile(source) as archive:
             for n, info in enumerate(archive.infolist(), 1):
@@ -272,6 +288,21 @@ class Audit:
                         self.flag(where, "unexpected folder content")
                     continue
                 manifest |= rel == PLUGIN + "manifest.json"
+                if vault == "双提教师端" and rel.startswith(PLUGIN + "runtime/"):
+                    runtime = rel.removeprefix(PLUGIN + "runtime/")
+                    if runtime in ASSISTANT:
+                        assistant.add(runtime)
+                        mode = 0o100644 if runtime == "opencode-LICENSE.txt" else 0o100755
+                        pins = self.assistant.get(runtime, set())
+                        if (info.external_attr >> 16 != mode or not 0 < info.file_size <= 320 * 1024 * 1024
+                                or not any(size == info.file_size for size, _ in pins)):
+                            self.flag(where, "unexpected OpenCode file, size or mode")
+                            continue
+                        with archive.open(info) as stream:
+                            digest = hashlib.file_digest(stream, "sha256").hexdigest()
+                        if (info.file_size, digest) not in pins:
+                            self.flag(where, "OpenCode file differs from staged release")
+                        continue
                 path = archive_source(rel, vault)
                 if path is None:
                     self.flag(where, "unexpected package entry")
@@ -281,6 +312,8 @@ class Audit:
                     self.check(path, where, lambda: archive.read(info), packaged=True)
         if len(roots) != 1 or not manifest:
             self.flag(label, "expected one vault with a plugin manifest")
+        if "双提教师端" in roots and self.assistant and (len(assistant) != 2 or "opencode-LICENSE.txt" not in assistant):
+            self.flag(label, "expected one OpenCode binary and its license")
 
 
 def main():

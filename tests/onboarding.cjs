@@ -15,6 +15,7 @@ const official='https://cecilwwww-cmd.github.io/shuangti/download/';
 const cloudCode='STC1-'+'a'.repeat(56);
 const hidden=[secret.trim(),nextSecret];
 const channel=[],errors=[],posts=[];
+let issued=0;
 const dialog=p=>p.locator('dialog[open]').last();
 const type=async(p,key,value)=>p.locator('[name="'+key+'"]').fill(value);
 const submit=async p=>dialog(p).locator('[type=submit]').click();
@@ -27,8 +28,14 @@ const confirmSecret=async(p,value=secret)=>{
   await type(p,'password',value);await type(p,'again',value);
 };
 const dispatch=async(p,key,detail)=>p.evaluate(([name,detail])=>{
-  window.dispatchEvent(new CustomEvent(name,{detail}));
+  return !window.dispatchEvent(new CustomEvent(name,{detail,cancelable:true}));
 },[key,detail]);
+async function command(p,button,action){
+  const [message]=await Promise.all([
+    p.waitForEvent('console',m=>m.text().startsWith('shuangti-host:')),button.click()
+  ]);
+  assert.deepEqual(JSON.parse(message.text().slice('shuangti-host:'.length)),action);
+}
 async function clean(p){
   const saved=await p.evaluate(()=>JSON.stringify([location.href,sessionStorage,localStorage,document.body.innerHTML]));
   for(const value of hidden)assert.ok(!saved.includes(value)&&!channel.some(t=>t.includes(value)),'凭据不应出现在地址、界面标记、存储或消息中');
@@ -58,13 +65,40 @@ async function readInvitation(p,canCopy){
   await element.dispose();
   return {text,code};
 }
-async function issue(p,name,role,login){
+async function practice(p){
+  const choice=dialog(p);
+  await choice.locator('[data-invite-connect]').waitFor();
+  assert.equal(await choice.locator('[name=username],.ad-invite,[data-local-code]').count(),0);
+  await choice.locator('[data-invite-practice]').click();
+}
+async function readPractice(p,role,login){
+  const card=p.locator('dialog[open] [data-local-invite]');
+  await card.waitFor();
+  const element=await card.elementHandle();
+  assert.equal(await card.locator('[data-local-role]').textContent(),role==='leader'?'组长':'联席老师');
+  assert.equal(await card.locator('[data-local-username]').textContent(),login);
+  assert.equal(await dialog(p).locator('.ad-invite,[data-copy]').count(),0);
+  assert.ok(!/https?:\/\/|127\.0\.0\.1|机构连接码：/.test(await dialog(p).innerText()));
+  const code=await card.locator('[data-local-code]').textContent();
+  assert.ok(/^[0-9a-f]{30}$/i.test(code));
+  hidden.push(code);
+  await command(p,dialog(p).locator('[data-local-teacher]'),{action:'teacher-window'});
+  assert.ok(await card.isVisible(),'打开独立教师端后应保留本机练习卡供核对');
+  await dialog(p).locator('footer [data-dismiss]').click();
+  await card.waitFor({state:'detached'});
+  assert.ok(await element.evaluate(el=>[...el.querySelectorAll('dd')].every(field=>!field.textContent)),'关闭后必须清空练习卡');
+  await element.dispose();
+  await clean(p);
+  return {code};
+}
+async function issue(p,name,role,login,local=false){
   await p.locator('#page [data-ad=invite]').click();
+  if(local)await practice(p);
   await type(dialog(p),'name',name);
   await dialog(p).locator('[name=role]').selectOption(role);
   await type(dialog(p),'username',login);
   await submit(p);
-  const result=await readInvitation(p,true);
+  const result=local?await readPractice(p,role,login):await readInvitation(p,true);
   await p.locator('tr',{hasText:login}).first().waitFor();
   return result;
 }
@@ -80,7 +114,7 @@ async function run(){
     hidden.push(first);
     const config=await fetch(production.url+'/api/config').then(res=>res.json());
     const support=config.roles?.includes('leader');
-    async function page(service=production,route='/',override){
+    async function page(service=production,route='/',override,{failConfig=false}={}){
       const p=await browser.newPage({locale:'zh-CN',viewport:{width:1280,height:820}});
       p.setDefaultTimeout(6500);
       p.on('pageerror',e=>errors.push(e.name));
@@ -88,6 +122,7 @@ async function run(){
       p.on('request',r=>{
         channel.push(r.url());
         if(r.method()==='POST'&&/\/api\/(?:login|activate)$/.test(r.url()))posts.push(r.url());
+        if(r.method()==='POST'&&/\/api\/users(?:\/[^/]+\/invite)?$/.test(r.url()))issued++;
       });
       await p.addInitScript(()=>Object.defineProperty(navigator,'clipboard',{value:{
         async writeText(t){if(window.failCopy)throw new Error('denied');window.copied=t;}
@@ -97,21 +132,49 @@ async function run(){
         errors.push('external');return r.abort();
       });
       if(override)await p.route(/[/]api[/]config$/,r=>r.fulfill({json:override}));
+      if(failConfig)await p.route(/[/]api[/]config$/,r=>r.fulfill({status:503,json:{error:'模拟断线'}}),{times:1});
       await p.goto(service.url+route);
-      await p.locator('.entry').waitFor();
+      await p.locator(failConfig?'.splash #retry':'.entry').waitFor();
       return p;
     }
+    for(const route of ['/','/?obsidian=1','/admin/?obsidian=1','/?obsidian=1&meeting=1']){
+      const p=await page(production,route,null,{failConfig:true});
+      const embedded=route.includes('obsidian=1'),meeting=route.includes('meeting=1');
+      const update=p.getByRole('button',{name:'软件更新'});
+      assert.equal(await update.count(),embedded?1:0);
+      assert.equal(await p.locator('#change').innerText(),meeting?'退出同网演示':'更换机构地址');
+      if(embedded){
+        await command(p,update,{action:'release'});
+        await command(p,p.locator('#change'),meeting?{action:'local'}:{action:'connect',url:''});
+      }
+      await p.locator('#retry').click();
+      await p.locator('.entry').waitFor();
+      assert.equal(posts.length,0);
+      await clean(p);
+      await p.close();
+    }
+    // The recovery screens already emitted ready/connect messages.
+    channel.length=0;
     const admin=await page(production,'/admin/?obsidian=1');
-    assert.ok(channel.some(t=>t.includes('bootstrap-ready')));
+    assert.equal(await admin.locator('h1').innerText(),'连接你的机构');
+    assert.equal(await admin.locator('#credentials').count(),0);
+    await command(admin,admin.getByRole('button',{name:'软件更新'}),{action:'release'});
+    await command(admin,admin.locator('[data-connect]'),{action:'connect',url:''});
+    assert.ok(!channel.some(t=>t.includes('bootstrap-ready')));
+    assert.equal(posts.length,0);
+    await command(admin,admin.locator('[data-local-practice]'),{action:'bootstrap-ready'});
     await dispatch(admin,'st-bootstrap',{code:first});
     assert.equal(await admin.locator('[name=code]').count(),0);
     assert.equal(posts.length,0);
     await confirmSecret(admin);await clean(admin);await latest(admin);
     await staff(admin);
-    await admin.locator('[data-ad=teacher-window]').click();
-    assert.ok(channel.some(t=>t.includes('teacher-window')));
-    const local=await issue(admin,'示例联席','assistant',username);
-    assert.ok(local.text.includes('身份：联席老师')&&local.text.includes('仅限本机联调')&&local.text.includes('本机地址：'+production.url));
+    await command(admin,admin.locator('[data-ad=teacher-window]'),{action:'teacher-window'});
+    await admin.locator('#page [data-ad=invite]').click();
+    await command(admin,dialog(admin).locator('[data-invite-connect]'),{action:'connect',url:''});
+    assert.equal(issued,0,'选择连接机构不能创建本机老师账号');
+    if(await dialog(admin).isVisible())await dialog(admin).locator('[data-dismiss]').last().click();
+    const local=await issue(admin,'示例联席','assistant',username,true);
+    assert.equal(issued,1);
 
     const teacher=await page();
     for(const [width,theme] of [[320,'night'],[390,'ocean'],[768,'linen'],[1280,'linen']]){
@@ -120,20 +183,8 @@ async function run(){
       assert.ok(await teacher.locator('.entry').evaluate(el=>el.scrollWidth<=el.clientWidth+1));
     }
     const before=posts.length;
-    await teacher.click('[data-role=lead]');await teacher.click('[data-activate]');
-    await paste(teacher,local.text);
-    assert.match(await teacher.locator('.invite-paste .error').innerText(),/切换身份/);
-    await teacher.click('[data-identity]');
-    for(const wrong of [local.text+'\n账号：other',local.text+'\n身份：主讲老师',
-      local.text.replace(production.url,'http://127.0.0.1:8'),local.text.replace('联席老师','管理员'),
-      local.text.replace('一次性邀请码：','未知字段：'),local.text+'\n机构连接码：'+cloudCode]){
-      await paste(teacher,wrong);
-      await teacher.locator('.invite-paste .error').waitFor();
-      assert.equal(await teacher.locator('[name=code]').count(),0);
-    }
-    await paste(teacher,local.text);
-    assert.equal(await teacher.locator('[name=username]').inputValue(),username);
-    assert.ok(await teacher.locator('[name=code]').inputValue()===local.code);
+    await teacher.click('[data-role=assistant]');await teacher.click('[data-activate]');
+    await type(teacher,'username',username);await type(teacher,'code',local.code);
     await clean(teacher);
     await confirmSecret(teacher);
     await type(teacher,'again',secret.trim());
@@ -145,7 +196,7 @@ async function run(){
     await teacher.locator('#credentials [data-error]').filter({hasText:'机构已切换'}).waitFor();
     assert.equal(posts.length,before);
     assert.ok(!await teacher.locator('[name=code]').inputValue());
-    await paste(teacher,local.text);
+    await type(teacher,'username',username);await type(teacher,'code',local.code);
     await confirmSecret(teacher);await latest(teacher);
     await teacher.locator('#course-picker').waitFor();
     assert.equal(posts.length,before+1);
@@ -158,8 +209,11 @@ async function run(){
     await latest(returning);await returning.locator('#course-picker').waitFor();
     await returning.close();
     await admin.locator('tr',{hasText:username}).locator('[data-ad=staff]').click();
-    await dialog(admin).locator('[data-ad=reissue]').click();await submit(admin);
-    const changed=await readInvitation(admin,false);
+    await dialog(admin).locator('[data-ad=reissue]').click();await practice(admin);
+    assert.equal(issued,1,'选择本机练习后仍须确认重签');
+    await submit(admin);
+    const changed=await readPractice(admin,'assistant',username);
+    assert.equal(issued,2);
     assert.ok(changed.code!==local.code);
     const reset=await page();
     await reset.click('[data-role=assistant]');await reset.click('[data-activate]');
@@ -173,17 +227,22 @@ async function run(){
     await reset.close();
 
     const cloud={...config,cloudCode};
-    const cloudAdmin=await page(production,'/admin/?obsidian=1',cloud);
+    const cloudAdmin=await page(production,'/admin/?obsidian=1&institution=1',cloud);
+    assert.equal(await cloudAdmin.locator('[data-local-practice]').count(),0);
     await type(cloudAdmin,'username','admin');await type(cloudAdmin,'password',secret);
     await latest(cloudAdmin);await staff(cloudAdmin);
     const lead=await issue(cloudAdmin,'示例主讲','lead','fixture.lead');
     assert.ok(lead.text.includes('身份：主讲老师')&&lead.text.includes('机构连接码：'+cloudCode));
     assert.ok(!lead.text.includes('本机地址')&&!lead.text.includes(production.url));
-    const connected=await page(production,'/?obsidian=1',cloud);
-    assert.ok(channel.some(t=>t.includes('invitation-ready')));
+    const beforeReady=channel.length;
+    const connected=await page(production,'/?obsidian=1&institution=1',cloud);
+    const ready=channel.slice(beforeReady).filter(t=>t.startsWith('shuangti-host:'))
+      .map(t=>JSON.parse(t.slice('shuangti-host:'.length))).find(cmd=>cmd.action==='invitation-ready');
+    assert.equal(ready?.ack,1,'新版注册页应声明可确认邀请送达');
     const count=posts.length;
-    await dispatch(connected,'st-invitation',{text:lead.text});
+    assert.equal(await dispatch(connected,'st-invitation',{text:lead.text}),true,'有效邀请必须向宿主确认已接收');
     assert.equal(await connected.locator('[name=username]').inputValue(),'fixture.lead');
+    assert.ok(await connected.locator('[name=code]').inputValue()===lead.code);
     assert.equal(await connected.locator('[name=password]').inputValue(),'');
     assert.equal(posts.length,count);
     await clean(connected);
@@ -191,9 +250,29 @@ async function run(){
     await connected.click('[data-identity]');
     assert.ok(await previous.evaluate(el=>!el.value));
     await previous.dispose();
-    await paste(connected,lead.text.replace(cloudCode,'STC1-'+'b'.repeat(56)));
+    const wrongSchool=lead.text.replace(cloudCode,'STC1-'+'b'.repeat(56));
+    assert.equal(await dispatch(connected,'st-invitation',{text:wrongSchool}),false,'机构不符时不能确认送达');
+    assert.equal(await connected.locator('[name=code]').count(),0);
+    assert.equal(posts.length,count);
+    await paste(connected,wrongSchool);
     await connected.locator('.invite-paste .error').filter({hasText:'当前机构不符'}).waitFor();
+    const legacyLocal=['双提工作台 · 仅限本机联调','本机地址：'+production.url,'身份：联席老师',
+      '账号：fixture.old','一次性邀请码：'+'B'.repeat(30)].join('\n');
+    await paste(connected,legacyLocal);
+    await connected.locator('.invite-paste .error').filter({hasText:'其他电脑无法使用'}).waitFor();
+    for(const wrong of [lead.text+'\n账号：other',lead.text+'\n身份：联席老师',
+      lead.text.replace('主讲老师','管理员'),lead.text.replace('一次性邀请码：','未知字段：'),
+      lead.text+'\n本机地址：'+production.url]){
+      await paste(connected,wrong);
+      await connected.locator('.invite-paste .error').waitFor();
+      assert.equal(await connected.locator('[name=code]').count(),0);
+    }
+    await connected.click('[data-role=assistant]');await connected.click('[data-activate]');
     await paste(connected,lead.text);
+    assert.match(await connected.locator('.invite-paste .error').innerText(),/切换身份/);
+    await connected.click('[data-identity]');
+    await paste(connected,lead.text);
+    assert.equal(posts.length,count,'核对或粘贴邀请不可自动登录');
     await confirmSecret(connected);
     await latest(connected);await connected.locator('#course-picker').waitFor();
     await clean(connected);
@@ -208,24 +287,32 @@ async function run(){
       return a.address===address&&a.mode==='https'&&a.code===code&&b.role==='assistant';
     }));
     await connected.close();
+    await cloudAdmin.locator('tr',{hasText:'fixture.lead'}).locator('[data-ad=staff]').click();
+    await dialog(cloudAdmin).locator('[data-ad=reissue]').click();
+    await submit(cloudAdmin);
+    const renewed=await readInvitation(cloudAdmin,false);
+    assert.ok(renewed.code!==lead.code&&renewed.text.includes('机构连接码：'+cloudCode));
+    assert.ok(!renewed.text.includes(production.url));
 
     const legacy={...config};delete legacy.roles;
     const outdated=await page(production,'/',legacy);
     assert.equal(await outdated.locator('[data-role=leader]').count(),0);
     await outdated.close();
     const oldAdmin=await page(production,'/admin/',legacy);
+    assert.equal(await oldAdmin.locator('[data-local-practice]').count(),0);
     await type(oldAdmin,'username','admin');await type(oldAdmin,'password',secret);
     await latest(oldAdmin);await staff(oldAdmin);
     await oldAdmin.click('[data-ad=invite]');
+    await practice(oldAdmin);
+    await dialog(oldAdmin).locator('[name=role]').waitFor();
     assert.equal(await dialog(oldAdmin).locator('[value=leader]').count(),0);
     await oldAdmin.close();
 
     if(support){
-      const leader=await issue(admin,'示例组长','leader','fixture.leader');
-      assert.ok(leader.text.includes('身份：组长'));
+      const leader=await issue(admin,'示例组长','leader','fixture.leader',true);
       const team=await page();
       await team.click('[data-role=leader]');await team.click('[data-activate]');
-      await paste(team,leader.text);await confirmSecret(team);
+      await type(team,'username','fixture.leader');await type(team,'code',leader.code);await confirmSecret(team);
       await latest(team);await team.locator('#course-picker').waitFor();
       await clean(team);await team.close();
       await admin.click('.rail-nav [data-nav=terms]');
@@ -253,7 +340,8 @@ async function run(){
     await preview.click('[data-connect]');
     assert.ok(channel.some(t=>t.includes('"action":"connect"')));
     const demoStart=posts.length;
-    await dispatch(preview,'st-invitation',{text:local.text});
+    assert.equal(await dispatch(preview,'st-invitation',{text:lead.text}),false,'示例库不能接收正式机构邀请');
+    assert.equal(await dispatch(preview,'st-invitation',{text:legacyLocal}),false,'示例库不能接收本机练习邀请');
     await preview.click('[data-role=assistant]');
     assert.equal(await preview.locator('input,textarea,[data-activate]').count(),0);
     assert.equal(posts.length,demoStart);
@@ -261,6 +349,7 @@ async function run(){
     await preview.locator('#course-picker').waitFor();
     await clean(preview);
     const demoAdmin=await page(demo,'/admin/?obsidian=1');
+    assert.equal(await demoAdmin.locator('[data-local-practice]').count(),0);
     await demoAdmin.locator('[data-demo]').first().click();
     await staff(demoAdmin);
     assert.equal(await demoAdmin.locator('[data-ad=teacher-window]').count(),0);
@@ -272,7 +361,7 @@ async function run(){
     },sample.text));
     await clean(demoAdmin);
     assert.deepEqual(errors,[]);
-    console.log('注册与邀请测试通过，覆盖首次开通、私发邀请、身份和机构校验、激活、再次登录、重签、旧版兼容、示例隔离'+(support?'及组长分配。':'。'));
+    console.log('注册与邀请测试通过，覆盖断线更新与重试、首次开通、本机练习、机构邀请接收确认、身份和机构校验、激活、再次登录、重签、旧版兼容、示例隔离'+(support?'及组长分配。':'。'));
   }finally{
     await browser?.close();
     await production?.close();await demo?.close();

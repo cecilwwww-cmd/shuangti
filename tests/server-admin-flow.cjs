@@ -18,7 +18,10 @@ async function auditAdmin(){
     const page=await browser.newPage({viewport:{width:1440,height:900},locale:'zh-CN'});
     page.setDefaultTimeout(6000);
     const errors=[];
-    let duplicate=false;
+    let duplicate=false,userWrites=0;
+    page.on('request',req=>{
+      if(req.method()==='POST' && /^\/api\/users(?:\/[\w-]+\/invite)?$/.test(new URL(req.url()).pathname))userWrites++;
+    });
     page.on('pageerror',err=>errors.push(err.message));
     page.on('response',res=>{
       if(res.url()===app.url+'/api/users'&&res.status()===409)duplicate=true;
@@ -73,12 +76,56 @@ async function auditAdmin(){
     await choose('season','春');
     await submit();
     await page.locator('.ad-step .ok').first().waitFor();
+    // Choosing the institution path or dismissing the prompt never creates a local account.
+    const cancel=()=>sheet.locator('footer [data-dismiss]').click();
+    const practice=()=>sheet.locator('[data-invite-practice]').click();
     await ad('invite');
+    assert.equal(await sheet.locator('[data-invite-connect].primary').count(),1);
+    assert.equal(await sheet.locator('[name=username], [type=submit]').count(),0);
+    await cancel();
+    await ad('invite');
+    await sheet.locator('[data-invite-connect]').click();
+    await sheet.locator('[name=address]').waitFor();
+    await cancel();
+    assert.equal(userWrites,0);
+
+    // Cancel while the last target check is in flight. The stale form cannot issue a code.
+    await ad('invite');
+    await practice();
+    await enter('name','取消练习');
+    await enter('username','cancel.test');
+    const configURL=app.url+'/api/config';
+    let release;
+    const held=new Promise(resolve=>{release=resolve;});
+    await page.route(configURL,async route=>{await held;await route.continue();},{times:1});
+    const checking=page.waitForRequest(configURL);
+    const checked=page.waitForResponse(configURL);
+    try{
+      await sheet.locator('button[type=submit]').click();
+      await checking;
+      await cancel();
+    }finally{release();}
+    await (await checked).finished();
+    await ad('invite');
+    await practice();
+    assert.equal(userWrites,0);
     await enter('name','首位联席');
     await enter('username','first.assistant');
     await sheet.locator('button[type=submit]').click();
-    await page.locator('.ad-invite').waitFor();
-    await sheet.locator('footer [data-dismiss]').click();
+    await sheet.locator('[data-local-invite]').waitFor();
+    assert.equal(userWrites,1);
+    assert.equal(await sheet.locator('.ad-invite,[data-copy],textarea').count(),0);
+    assert.ok(!/https?:|127\.0\.0\.1|localhost|本机地址|机构连接码|复制邀请/.test(await sheet.innerText()));
+    const localCode=await sheet.locator('[data-local-code]').elementHandle();
+    assert.ok(await localCode.evaluate(el=>/^[A-F0-9]{30}$/.test(el.textContent)));
+    const [teacher]=await Promise.all([page.context().waitForEvent('page'),sheet.locator('[data-local-teacher]').click()]);
+    await teacher.locator('[data-role=assistant]').waitFor();
+    assert.ok(teacher.url()===app.url+'/');
+    await teacher.close();
+    await cancel();
+    await page.locator('[data-local-invite]').waitFor({state:'detached'});
+    assert.ok(await localCode.evaluate(el=>!el.textContent));
+    await localCode.dispose();
     await ad('class');
     await enter('name','首个测试班');
     await submit();
@@ -89,6 +136,20 @@ async function auditAdmin(){
     await go('roster');
     await visible('初见');
     await visible('首位联席');
+    await go('staff');
+    const reissue=async()=>{
+      await page.locator('tr',{hasText:'首位联席'}).locator('[data-ad=staff]').click();
+      await sheet.locator('[data-ad=reissue]').click();
+    };
+    await reissue();
+    await sheet.locator('[data-invite-connect]').click();
+    await sheet.locator('[name=address]').waitFor();
+    await cancel();
+    await reissue();
+    await practice();
+    await sheet.getByText(/旧密码和原邀请码会立即失效/).waitFor();
+    await cancel();
+    assert.equal(userWrites,1);
 
     await page.goto('about:blank');
     await app.close();

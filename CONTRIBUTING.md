@@ -63,21 +63,25 @@ node tests/manual-release.cjs manual --images-only --require-images
 2. 走完下面的验证，保留旧 Git 标签。用新标签发布 Release，上传下载目录里的 6 个 ZIP、教师端和主控台各 1 个 `.stupdate`、PDF 和 SHA256SUMS.txt。发布后把这一次的 `dist/site` 部署到 `gh-pages`，其 `updates.json` 自动携带新的校验值。两条查询路径都可独立提示新版本。
 3. 无需向老师逐个发送地址。用上一版演示库验证有提示、点更新、自动载入、重新登录，核对原始图片与最近任务。仅验证过的运行时才能安装增量包。更换运行时须另外发布完整包并说明迁移路径。
 
-更新程序只含发行清单中的双提程序，下载地址固定为本仓库的 Release。`.shuangti`、`data.json`、`runtime`、`flavor.json`、Copilot 与个人笔记都不进入替换列表。上一版程序和回退记录在插件目录的 `.updates`。升级前数据库快照位于数据目录的 `backups`，以 `upgrade-` 开头。遇到手动恢复提示，请停止使用该库，另存原目录并在空目录验证[恢复步骤](deploy/README.md)。
+更新包只含发行清单中的双提程序，下载地址固定为本仓库的 Release。`.shuangti`、`data.json`、`runtime`、`flavor.json`、Copilot、OpenCode 可执行文件与个人笔记都不进入替换列表。教师端首次使用 OpenCode 时核验本机组件，只有缺少匹配版本才联网获取，部分较早的 x64 电脑需要兼容版。
+
+上一版程序和回退记录在插件目录的 `.updates`。升级前数据库快照位于数据目录的 `backups`，以 `upgrade-` 开头。遇到手动恢复提示，请停止使用该库，另存原目录并在空目录验证[恢复步骤](deploy/README.md)。
 
 ## 发行步骤
 
 在已审查的 Git 检出目录构建。版本以 `package.json` 和 `plugin/manifest.json` 为准，二者必须一致。手册链接、校验值和版本记录也需一起更新。
 
 1. 查看工作区和 Git 索引，确认没有个人配置、原始聊天、学生图、数据库或密钥。通过所有测试。`tools/audit-release.py` 检查索引和发行包，仍需人工检查提交历史与 PDF。
-2. 创建六个 Obsidian 压缩包，以及各自独立的教师端和主控台更新程序。第一次下载固定版本的 Node.js、Copilot 和对应源码，保存到本机被忽略的 `.cache/`。已有已校验缓存可在 `tools/package.py` 后加 `--offline`。自定义缓存需给打包和核对命令传相同的 `--runtime-cache`。
+2. 创建六个 Obsidian 压缩包，以及各自独立的教师端和主控台更新程序。第一次下载固定版本的 Node.js、Copilot、OpenCode 和所需源码，保存到本机被忽略的 `.cache/`。核对教师端随附的 OpenCode 与目标系统、芯片一致，主控台不带助手。
+   - 已有完整且通过校验的缓存，可在 `tools/package.py` 后加 `--offline`。
+   - 自定义缓存时，打包与核对命令使用相同的参数。`--runtime-cache` 指向 Node.js 和 Copilot 缓存，`--opencode-cache` 单独指向 OpenCode 压缩包目录，默认是 `.cache/opencode/`。
 3. 从同一份说明书生成 PDF、离线手册和静态站，核对全部发行物。示例版本号按当前发行版替换。
 
 ```sh
 python -B tools/audit-release.py
 python -B tools/package.py
 python -B tools/audit-release.py --expect-zips 6
-node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.2.pdf
+node tests/manual-browser.cjs manual --require-images --pdf dist/shuangti-manual-v2.1.3.pdf
 npm run site
 python -B tools/verify-dist.py
 node tools/check-update.cjs
@@ -85,7 +89,11 @@ node tests/manual-browser.cjs dist/manual --require-images
 node tests/manual-browser.cjs dist/site --require-images
 ```
 
-4. 在全新目录解压安装包。用独立 Obsidian 配置和虚拟资料检查邀请注册、首次设备登记、已有 HTTPS 机构和本机体验。核对联席归档、主讲只读和派任务、组长分配联席、派发普通任务和查看独立反馈、管理员分班。停用 Copilot 后复核基本教学。分别检查两端一键更新、同类旧仓库升级和跨类型拦截。用 `node tools/meeting/check.cjs` 验证演示邀请的日期兼容性，并在真实 Obsidian 中从邀请激活走完三角色协作后再退出。按平台记录实机验证情况。
+4. 在全新目录解压安装包。用独立 Obsidian 配置和虚拟资料检查邀请注册、已有 HTTPS 机构和本机体验。核对联席归档、主讲只读和派任务、组长分配联席、派发普通任务和查看独立反馈、管理员分班。分别检查两端一键更新、同类旧仓库升级和跨类型拦截。用 `node tools/meeting/check.cjs` 验证演示邀请的日期兼容性，并在真实 Obsidian 中从邀请激活走完三角色协作后再退出。按平台记录实机验证情况。
+   - 在隔离的 v2.1.0 测试机构按[教师入口部署说明](https://github.com/cecilwwww-cmd/shuangti/tree/v2.1.3/deploy/teacher)开通独立教师加密服务（TCP 443）。验证新教师端粘贴旧版签发的有效正式邀请、设置密码后可进入，新电脑凭机构连接码和原账号密码可登录，均无需手动报设备码。
+   - 核对已登记设备仍可使用，主控台新设备仍需技术管理员审批。验证本机联调邀请不能跨电脑使用，连接机构后能改发正式邀请。确认旧客户端的更新提示和新版重试流程。
+   - 在新装教师端分别以联席和组长身份打开「智能助手」，核对 Copilot 原生对话和首次配置 DeepSeek 或 Gemini API 密钥的提示。核对主讲、主控台和演练标签页不显示入口。
+   - 在升级后的测试仓库分别验证沿用自选代理、核验已有 OpenCode 和缺失时按设备下载。检查取消配置、下载失败或停用 Copilot 后仍能正常教学。用模拟数据验证流程，不把个人密钥写入测试、截图或发行物。
 5. `dist/downloads/` 为发布附件。`dist/site/` 可独立发布到静态托管。离线阅读时保持 `dist/manual/` 与 `dist/downloads/` 相邻。不要发布缓存、正在使用的仓库或服务数据，不要将机构的登录入口填进公共站点。
 6. 在发布草稿中比对附件大小、SHA-256 和标签。公开后用未登录的浏览器检查下载页、两类仓库和 PDF，确认当前版本不会被提示重复升级。
 

@@ -17,7 +17,7 @@ function setup(obsidian={}){
     URL,URLSearchParams, setTimeout,clearTimeout
   };
   vm.runInNewContext(readFileSync(require.resolve('../plugin/main.js'),'utf8')+
-    '\nmodule.exports.test={root,remember,newest,WorkPage,ConfigTab};',context);
+    '\nmodule.exports.test={root,remember,newest,WorkPage,ConfigTab,JoinInstitution};',context);
   return out.exports;
 }
 
@@ -220,4 +220,36 @@ test('更换同网演示后旧确认失效，写入失败可在原会场重试',
   await question.onConfirm();
   assert.equal(host.prefs.origin,'https://school.example.org');
   assert.equal(host.meetingReturn,null);
+});
+
+test('机构弹窗拦截旧本机邀请，不切换当前机构、保存端口或覆盖尚未处理的邀请',async()=>{
+  const controls=[];
+  function widget(type,props={}){
+    const node={type,text:props.text||'',value:'',dataset:{},disabled:false,focus(){},
+      setText(value){this.text=value;},createEl:widget,createDiv:cls=>widget('div',cls),
+      click(){if(!this.disabled)return this.onclick?.();},empty(){},classList:{add(){}}};
+    controls.push(node);
+    return node;
+  }
+  const Host=setup({Modal:class {
+    constructor(){this.contentEl=widget('main');this.titleEl=widget('title');this.modalEl=widget('div');}
+    close(){this.closed=true;this.onClose();}
+  }});
+  const host=new Host(),pending={invitation:'previous'},channel={state:'ready'},changes=[];
+  Object.assign(host,{profiles:require('../server/cloud-profile.cjs'),prefs:{origin:'https://school.example.org'},
+    control:false,pending,channel,partition:'previous',change:async(...args)=>changes.push(args)});
+  const dialog=host.joinDialog=new Host.test.JoinInstitution(host);
+  dialog.onOpen();
+  const input=dialog.input,go=controls.find(x=>x.type==='button'&&x.text==='确认连接');
+  const local='双提工作台 · 仅限本机联调\n本机地址：http://127.0.0.1:52146\n身份：联席老师\n账号：test.teacher\n一次性邀请码：'+'A'.repeat(30);
+  for(const value of [local,'http://127.0.0.1:52146',local+'\n机构地址：https://other.example.org']){
+    input.value=value;input.oninput();assert.ok(go.disabled);await go.click();
+    assert.ok(controls.some(c=>c.dataset.error==='true'&&/机构/.test(c.text)&&!c.text.includes('52146')));
+    assert.equal(changes.length,0);assert.equal(host.pending,pending);assert.equal(host.channel,channel);
+    assert.equal(host.partition,'previous');assert.equal(host.prefs.origin,'https://school.example.org');
+  }
+  const official=local.replace('仅限本机联调','教师邀请').replace('本机地址：http://127.0.0.1:52146','机构地址：https://school.example.org');
+  input.value=official;input.oninput();assert.equal(go.disabled,false);await go.click();
+  assert.deepEqual(changes,[['https://school.example.org','',official]]);
+  assert.equal(input.value,'');assert.equal(host.joinDialog,null);
 });

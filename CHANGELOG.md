@@ -1,3 +1,37 @@
+# 双提工作台正式版 v2.1.3
+
+[官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.3/shuangti-manual-v2.1.3.pdf)
+
+2027-01-02（北京时间）
+
+- 【新增】机构开通教师入口后，粘贴完整邀请、设置密码即可进入，无需手动报设备码。新装教师端随附 OpenCode。
+- 【调整】优先沿用已选代理，按需下载 OpenCode。首次配置请填写自己的 DeepSeek 或 Gemini API 密钥。
+- 【修复】「仅限本机联调」邀请不能跨电脑使用。请管理员先连接机构，再发新邀请。粘贴机构邀请后，工作台加载失败会自动重试。新连接仍保留尚未送达的邀请，不重复提交注册。
+
+## 如何更新
+
+已有教师端 v2.1.0-beta.2 或更高版本，先保存工作，点「软件更新 → 更新」。若工作台首页没打开，在 Obsidian 命令面板搜索「软件更新」，更新本仓库。Windows 按 Ctrl + P，Mac 按 ⌘ + P。更早的同步版请按[升级说明](https://cecilwwww-cmd.github.io/shuangti/guide/#update)操作，不要用 ZIP 覆盖原仓库。新装请按系统和芯片下载教师端，完整解压后用 Obsidian 打开。
+
+## 老师怎样进入机构
+
+机构开通教师入口后，在 v2.1.3 教师端点「连接机构」，粘贴整段正式邀请，核对身份，设置密码后点「激活并登录」。以前收到、仍在有效期内且未用过的正式邀请可以继续用。已有账号换电脑时，只需填机构连接码，再用原账号和密码登录。
+
+请技术管理员按[开通教师入口](https://github.com/cecilwwww-cmd/shuangti/tree/v2.1.3/deploy/teacher)在机构服务器上开通独立的教师加密服务（TCP 443），每家机构只需开通一次。原 v2.1.0 服务无需重装或迁移。已登记设备照常使用，主控台新设备仍由技术管理员登记审批。使用已有 HTTPS 地址的机构可沿用原地址。
+
+仍在使用 beta.2 服务的机构，启用组长前请先备份，按[服务升级说明](https://github.com/cecilwwww-cmd/shuangti/tree/v2.1.0/deploy/upgrade)升级到 v2.1.0。
+
+## 在另一台电脑上打不开工作台
+
+先看邀请首行。写着「仅限本机联调」时，请勿继续使用或转发旧码。管理员在主控台点「连接机构」，核对机构里的课程和老师账号，再私发[新的机构邀请](https://cecilwwww-cmd.github.io/shuangti/guide/#people/new)。本机资料不会自动转入机构。
+
+旧教师端若提示「生成设备码」，请先更新。新版加载失败时先等自动重试，仍失败时点「重新连接」。不要把本机地址填进机构栏。仍进不去请管理员确认教师入口是否已开通，不要发送密码或关闭防护。[查看连接排查步骤](https://cecilwwww-cmd.github.io/shuangti/guide/#trouble/invite)
+
+## 第一次打开智能助手
+
+在完整教师端以联席或组长身份登录，点「智能助手」打开 Copilot 对话。无需手动选择代理或下载 OpenCode。更新包只含双提程序。若本机缺少匹配的 OpenCode，首次使用时会按系统和芯片联网获取，部分较早的 x64 电脑需要兼容版。
+
+首次配置时请准备好自己的 API 密钥，按[智能助手说明](https://cecilwwww-cmd.github.io/shuangti/guide/#copilot/chat)操作。双提不预置机构密钥，无需把密钥发给管理员。不使用助手也能正常归档、同步和派任务。
+
 # 双提工作台正式版 v2.1.2
 
 [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.2/shuangti-manual-v2.1.2.pdf)

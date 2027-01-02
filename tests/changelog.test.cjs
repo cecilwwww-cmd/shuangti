@@ -35,6 +35,45 @@ test('更新日志按公开清单显示完整内容，版本、锚点、筛选�
   })
 })
 
+test('追加新版本后，正式版更新日志仍保留各自的日期、手册与完整条目',()=>{
+  const {history}=build()
+  const text=fs.readFileSync(path.join(__dirname,'../CHANGELOG.md'),'utf8').replace(/\r\n?/g,'\n')
+  const releases=text.split(/(?=^# )/m).filter(section=>section.startsWith('# 双提工作台正式版 '))
+  const stable=Array.from(history).filter(entry=>!entry.version.includes('-'))
+  assert.equal(releases.length,stable.length)
+  stable.forEach(({version,date,items},index)=>{
+    const header=releases[index].split(/\n## /,1)[0]
+    assert(header.startsWith('# 双提工作台正式版 v'+version+'\n'))
+    assert(header.includes('/releases/download/v'+version+'/shuangti-manual-v'+version+'.pdf'))
+    assert(header.includes(date+'（北京时间）'))
+    const bullets=Array.from(items,item=>'- 【'+item.type+'】'+item.text)
+    assert.deepEqual(header.split('\n').filter(line=>line.startsWith('- ')),bullets,version)
+  })
+})
+
+test('v2.1.3 的三条更新涵盖教师入口、助手组件、个人密钥和邀请重试',()=>{
+  const {history,log}=build()
+  const release=history.find(entry=>entry.version==='2.1.3')
+  assert(release)
+  assert.deepEqual(Array.from(release.items,item=>item.type),['新增','调整','修复'])
+  const [entry,key,retry]=release.items
+  assert.match(entry.text,/机构.*教师入口.*邀请.*密码.*无需手动报设备码/)
+  assert.match(entry.text,/OpenCode/)
+  assert.match(key.text,/按需下载/)
+  assert.match(key.text,/DeepSeek.*Gemini.*API 密钥/)
+  assert.match(retry.text,/仅限本机联调.*跨电脑.*连接机构.*新邀请/)
+  assert.match(retry.text,/机构邀请.*自动重试.*尚未送达的邀请.*不重复提交注册/)
+  const notes=fs.readFileSync(path.join(__dirname,'../CHANGELOG.md'),'utf8').replace(/\r\n?/g,'\n')
+    .split(/(?=^# )/m).find(section=>section.startsWith('# 双提工作台正式版 v2.1.3\n'))
+  assert(notes)
+  assert.match(notes,/智能助手/)
+  assert.match(notes,/Copilot/)
+  assert(notes.includes('/tree/v2.1.3/deploy/teacher'))
+  assert.match(notes,/TCP 443.*v2\.1\.0.*无需重装或迁移.*主控台.*技术管理员/)
+  const page=log.sections.find(section=>section.id==='v2-1-3')
+  assert(page.html.includes(retry.text))
+})
+
 test('官网与发布页的当前版本、日期和更新提示一致，最多显示六条',()=>{
   const {history,releaseNotes}=require('../tools/history.cjs')
   const {fromSite,fromGithub,compare}=require('../plugin/updates.cjs')

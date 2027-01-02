@@ -28,21 +28,25 @@ function terminate(child){
 const screens={
   connecting:['cloud','正在连接双提','正在确认机构服务。连接成功后会自动打开工作台。'],
   ready:['cloud-check','已连接机构工作台','这台电脑已通过授权。'],
-  create:['key-round','开通这台电脑','这台电脑首次使用。生成设备码后发给管理员登记，同一台电脑只需登记一次。'],
+  create:['key-round','开通这台电脑','这台电脑还没有本机构的设备码。点「生成设备码」，再点「复制设备码」，私发给技术管理员登记。'],
   generating:['key-round','正在生成设备码','请稍候，生成后即可复制。'],
-  register:['shield-check','请管理员登记设备','把设备码私发给管理员。登记完成后，点「已登记，重新连接」。这台电脑以后会自动连接。'],
-  network:['cloud-off','暂时连不上机构','请检查网络和机构服务，再重新连接。已保存的档案仍在机构服务器上。'],
-  mismatch:['shield-alert','机构身份核验失败','请向管理员核实连接文件。暂时不要输入账号或密码。'],
+  register:['shield-check','请管理员登记设备','点「复制设备码」，只把设备码私发给技术管理员。请勿发送密码或完整邀请。获批后，回到这里点「已登记，重新连接」。'],
+  network:['cloud-off','暂时连不上机构','请检查网络后点「重新连接」。如果仍连不上，请管理员确认机构服务是否正常。已保存的档案仍在机构服务器上。'],
+  mismatch:['shield-alert','机构身份核验失败','请先向技术管理员核对机构连接码，确认后再点「更换机构」。暂时不要输入账号或密码。'],
   runtime:['package-open','连接程序未能启动','请完整解压与你的电脑匹配的安装包，并确认系统能使用 OpenSSH。'],
-  keys:['key-round','请检查设备密钥','已有的设备文件不完整或无法使用。请联系管理员检查用户目录下的 .ssh 文件夹。双提已保留原文件。']
+  keys:['key-round','请检查设备密钥','设备文件不完整或无法使用。请让技术管理员在本机检查用户目录下的 .ssh 文件夹和访问权限。请勿删除或发送密钥文件。']
 };
 
 module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false){
   const meeting=code.startsWith('STL1-');
+  const teacher=!meeting&&!host.control;
   const profile=meeting?require('./meeting-profile.cjs').decode(code):decode(code);
   if(meeting&&host.control)throw Error('同网演示请用教师端打开。');
   return new Channel(host);
   function Channel(h){
+    // A rejected legacy device must not keep prompting for SSH on each retry.
+    // Keep this preference in this channel only, never in the saved institution.
+    let teacherLogin=false;
     this.host=h;
     this.folder=path.join(h.folder,'server');
     this.key=meeting?'':devicePath(code,legacy);
@@ -54,6 +58,7 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
     };
     this.set=state=>{
       if(this.stopped||h.ended)return;
+      if(teacher&&['keys','register','runtime'].includes(state))state='network';
       this.state=state;
       if(state!=='ready')h.prefs.origin='';
       h.chrome?.();
@@ -68,6 +73,18 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
       void this.host.show();
       if(!this.child&&!this.keygen&&this.state!=='ready')this.start();
     };
+    this.reconnect=()=>{
+      if(this.stopped||h.ended||h.channel!==this||this.state!=='ready'||!this.child||this.keygen||
+        h.pages().some(v=>v.web))return false;
+      // Retire this listener before disconnecting it. Only a new authenticated
+      // child may publish another port, and start() clears the old origin.
+      const child=this.child;
+      this.child=null;
+      clearTimeout(this.deadline);
+      terminate(child);
+      this.start();
+      return true;
+    };
     this.render=view=>{
       // Cancel stale local loads (including their backup timer) before replacing the pane.
       view.generation++;view.web=null;view.contentEl.empty();
@@ -76,7 +93,9 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
       const [icon,title,caption]=screens[this.state];
       setIcon(box.createSpan({cls:'st-org-icon'}),icon);
       box.createEl('h2',{text:title});
-      const note=meeting&&['network','mismatch'].includes(this.state)?'请确认你和主持人在同一局域网，演示仍在进行。演示结束后，点「退出同网演示」恢复原连接。':caption;
+      const note=meeting&&['network','mismatch'].includes(this.state)?
+        '请确认你和主持人在同一局域网，演示仍在进行。演示结束后，点「退出同网演示」恢复原连接。':
+        teacher&&this.state==='network'?'机构教师登录暂未开通或无法连接。请重试，或请管理员检查机构服务。无需发送设备码。':caption;
       box.createEl('p',{text:note,attr:{role:'status','aria-live':'polite'}});
       const actions=box.createDiv({cls:'st-org-actions'});
       const btn=(label,fn,cta=false)=>{
@@ -96,14 +115,26 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
         change.onclick=()=>h.address();
         const back=footer.createEl('button',{text:meeting?'退出同网演示':'返回本机',attr:{type:'button'}});
         back.onclick=()=>h.handle({action:'local'});
+        if(typeof h.check==='function'){
+          const generation=view.generation;
+          const update=footer.createEl('button',{text:'软件更新',attr:{type:'button'}});
+          update.onclick=async()=>{
+            if(this.stopped||h.ended||h.channel!==this||generation!==view.generation||this.checkingUpdate)return;
+            this.checkingUpdate=true;update.disabled=true;
+            try{await h.check(true);}
+            catch{if(!this.stopped&&!h.ended)new Notice('暂时无法检查更新，请稍后重试。');}
+            finally{this.checkingUpdate=false;update.disabled=false;}
+          };
+        }
       }
     };
     this.copy=()=>{
-      try{clipboard.writeText(deviceCode(this.key+'.pub'));new Notice('设备码已复制。请私发给管理员。');}
-      catch{new Notice('请先在工作台生成设备码。');}
+      if(!h.control||this.stopped||this.state!=='register')return;
+      try{clipboard.writeText(deviceCode(this.key+'.pub'));new Notice('设备码已复制。请只私发给技术管理员。');}
+      catch{new Notice('设备码复制失败，请检查剪贴板权限，或请技术管理员在本机核对设备文件。');}
     };
     this.generate=()=>{
-    if(this.stopped||this.state!=='create'||this.keygen)return;
+    if(!h.control||this.stopped||this.state!=='create'||this.keygen)return;
     try{
       const dir=path.dirname(this.key);
       fs.mkdirSync(dir,{recursive:true,mode:0o700});
@@ -131,13 +162,14 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
       if(this.stopped||h.ended||this.child||this.keygen)return;
       this.set('connecting');
       try{
-        if(!meeting){
+        if(!meeting&&!teacherLogin){
           const key=exists(this.key);
-          if(!key)return this.set(legacy||exists(this.key+'.pub')?'keys':'create');
-          if(!key.isFile())return this.set('keys');
+          if(!key&&teacher)teacherLogin=true;
+          else if(!key)return this.set(legacy||exists(this.key+'.pub')?'keys':'create');
+          else if(!key.isFile())return this.set('keys');
         }
         const bin=path.join(h.folder,'runtime',isWin?'node.exe':'node');
-        const entry=path.join(this.folder,meeting?'meeting-transport.cjs':'cloud-transport.cjs');
+        const entry=path.join(this.folder,meeting?'meeting-transport.cjs':teacherLogin?'teacher-transport.cjs':'cloud-transport.cjs');
         const runtime=exists(bin);
         if(!runtime?.isFile()||!exists(entry)?.isFile()||!['cloud-transport.cjs','cloud-profile.cjs'].every(name=>exists(path.join(this.folder,name))?.isFile()))
           return this.set('runtime');
@@ -150,10 +182,21 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
           clearTimeout(this.deadline);this.child=null;
           if(err)return this.set('runtime');
           if(state==='register'){
+            // Only an explicit pre-login device refusal can switch an SSH
+            // attempt to the separately authenticated teacher endpoint.
+            if(teacher&&!teacherLogin&&!activePort){
+              teacherLogin=true;
+              return this.start();
+            }
+            if(teacher)return this.set('network');
             try{deviceCode(this.key+'.pub');}
             catch{state='keys';}
           }
           this.set(state);
+        };
+        const mismatch=()=>{
+          if(stale())return;
+          state='mismatch';end(false);terminate(child);
         };
         this.deadline=setTimeout(()=>{
           if(stale())return;
@@ -161,17 +204,24 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
         },75000);
         child.stderr?.setEncoding('utf8');
         child.stderr?.on('data',line=>{
+          if(/身份|host\.txt/.test(line))return mismatch();
           if(/OpenSSH|未找到有效|目录含特殊/.test(line))state='runtime';
-          else if(/身份|host\.txt/.test(line))state='mismatch';
           else if(/设备密钥/.test(line))state='register';
         });
         child.on('message',msg=>{
           if(stale())return;
           if(msg?.type==='connected'&&Number.isInteger(msg.port)&&msg.port>1023&&msg.port<65536){
+            if(state==='register')return;
             if(activePort){
-              if(msg.port!==activePort){state='mismatch';end(false);terminate(child);return;}
-              if(lost)new Notice('双提已恢复连接。请核对断线时的最后一次保存。');
-              lost=false;return;
+              if(msg.port!==activePort)return mismatch();
+              if(!lost)return;
+              lost=false;
+              new Notice('双提已恢复连接。请核对断线时的最后一次保存。');
+              // Keep working tabs and unsaved edits intact on a transport retry.
+              for(const v of h.pages()){
+                if(v.connectionFailed===this&&!v.web)v.resumeConnection?.(this);
+              }
+              return;
             }
             clearTimeout(this.deadline);activePort=msg.port;
             // A freshly selected institution already owns a new, in-memory
@@ -180,8 +230,10 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
               h.partition='shuangti-'+randomUUID();
             h.prefs.origin='http://127.0.0.1:'+activePort;
             this.set('ready');
-          }else if(msg?.type==='error'&&['keys','network','runtime','register','mismatch'].includes(msg.reason)){
-            state=msg.reason;
+          }else if(msg?.type==='error'){
+            if(msg.reason==='mismatch')return mismatch();
+            if(teacher&&msg.reason==='device')state='register';
+            else if(['keys','network','runtime','register'].includes(msg.reason))state=msg.reason;
           }else if(msg?.type==='reconnecting'&&activePort&&!lost){
             lost=true;
             new Notice('双提正在重新连接。请保留此页，恢复后再提交。');

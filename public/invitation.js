@@ -124,6 +124,7 @@ export function parseInvitation(text){
 
 export function verifiedInvitation(text,target,role){
   const invitation=parseInvitation(text);
+  if(invitation.mode==='local'&&target.mode!=='local')throw new Error('这是本机练习邀请，其他电脑无法使用。请管理员先连接机构，再发一份正式邀请。');
   if(!sameTarget(target,invitation))throw new Error('这份邀请与当前机构不符。请点「连接机构」，核对后重新连接。');
   if(role && invitation.role!==role)throw new Error('这份邀请属于'+ROLE[invitation.role]+'。请先切换身份。');
   return invitation;

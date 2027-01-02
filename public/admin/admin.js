@@ -1,5 +1,5 @@
 import { invitationTarget, formatInvitation, accountName, sameTarget, teacherRoles } from '../invitation.js';
-import { $, $$, E, ROLE, icon, btn, ibtn, tag, option, empty, modal, ask, embedded, hostCommand,
+import { $, $$, E, ROLE, icon, btn, ibtn, tag, option, empty, modal, ask, embedded, hostCommand, connection,
   formField, termFull, termName, className, personName, relevant, safeId, toast } from '../base.js';
 import { sendMessage, sendTask, editLink } from '../sharing.js';
 
@@ -47,7 +47,7 @@ function home(ctx) {
   if(start) {
     const steps=[
       ['terms','开设课程','选年份、季节和期次',!!term,'term'],
-      ['staff','邀请老师','开通老师账号，私发邀请',users.some(u=>u.active),'invite'],
+      ['staff','邀请老师',invitationTarget(ctx.config).mode==='local'?'先连接机构，再邀请其他电脑上的老师':'开通老师账号，私发邀请',users.some(u=>u.active),'invite'],
       ['classes','建立班级','指定班级与主讲关系',!!s.classes.length,'class'],
       ['roster','加入学生','粘贴名单并选择负责老师',false,'batch']
     ];
@@ -127,11 +127,35 @@ function toggleTerm(ctx,id) {
   });
 }
 
+function practiceCard({user,code}) {
+  const d=modal('本机练习账号',`<p class="note">仅限本机，请勿转发。练习码只显示这一次。</p>
+    <dl class="ad-local-invite" data-local-invite>
+      <dt>身份</dt><dd data-local-role></dd>
+      <dt>账号</dt><dd data-local-username></dd>
+      <dt>一次性码</dt><dd data-local-code></dd>
+    </dl>
+    <p class="ad-hint">点「打开教师端」，选择上面的身份，再点「首次注册或重置密码」。填入账号和一次性码，设置练习密码。</p>`,
+    {foot:btn('','完成','data-dismiss')+btn('external-link','打开教师端','data-local-teacher','primary'),onClose:clear});
+  const open=$('[data-local-teacher]',d);
+  $('[data-local-role]',d).textContent=ROLE[user.role];
+  $('[data-local-username]',d).textContent=user.username;
+  $('[data-local-code]',d).textContent=code;
+  open.onclick=()=>{
+    if(!hostCommand('teacher-window'))window.open('/','_blank','noopener,noreferrer');
+  };
+  function clear(){
+    for(const field of $$('[data-local-invite] dd',d))field.textContent='';
+    open.onclick=null;
+    window.removeEventListener('pagehide',clear);
+  }
+  window.addEventListener('pagehide',clear,{once:true});
+}
+
 function issueCard(target,result) {
+  if(target.mode==='local')return practiceCard(result);
   const {user}=result;
-  const demo=target.mode==='demo',local=target.mode==='local';
-  const note=demo?'仅供本机演示，不能加入正式机构。':local?
-    '仅供同一台电脑使用。其他电脑上的老师需要机构邀请。':
+  const demo=target.mode==='demo';
+  const note=demo?'仅供本机演示，不能加入正式机构。':
     '请单独发给'+user.name+'。对方设置密码后，邀请码即失效。';
   const d=modal(user.name+'的邀请',`<p>${E(note)}</p>
     <textarea readonly class="ad-invite" rows="10" aria-label="邀请内容" autocomplete="off" spellcheck="false"></textarea>
@@ -149,7 +173,7 @@ function issueCard(target,result) {
     copy.disabled=true;
     try {
       await navigator.clipboard.writeText(area.value);
-      status.textContent=demo||local?'已复制。仅供本机使用。':'已复制邀请，请单独发给本人。';
+      status.textContent=demo?'已复制。仅供本机使用。':'已复制邀请，请单独发给本人。';
     } catch {
       if(!d.open)return;
       area.focus();area.select();
@@ -158,34 +182,46 @@ function issueCard(target,result) {
   };
 }
 
-async function issue(ctx,path,values) {
-  const target=invitationTarget(ctx.config);
+async function issue(ctx,target,dialog,path,values) {
   const config=await ctx.api('/api/config');
+  if(!dialog.open)return;
   if(values.role&&!teacherRoles(config).includes(values.role))throw new Error('当前机构未开通这一身份，请重新选择。');
-  if(!sameTarget(target,invitationTarget(config))){
+  if(!sameTarget(target,invitationTarget(ctx.config))||!sameTarget(target,invitationTarget(config))){
     throw new Error('当前机构已切换。请重新登录后再签发。');
   }
   const result=await ctx.api(path,values);
   issueCard(target,result);
   // The write has succeeded. A failed refresh must not leave another issue
   // action behind the single-use invitation.
-  void ctx.refresh().catch(()=>toast('邀请已生成，名单暂未刷新。请先复制邀请，稍后再刷新名单。'));
+  void ctx.refresh().catch(()=>toast(target.mode==='local'?'本机练习码已生成，请稍后刷新名单。':
+    '邀请已生成，名单暂未刷新。请先复制邀请，稍后再刷新名单。'));
 }
 
 function invite(ctx,user) {
+  const target=invitationTarget(ctx.config);
+  if(target.mode!=='local')return issueForm(ctx,user,target);
+  const d=modal('当前未连接机构',`<p class="note">要邀请其他电脑上的老师，请先连接机构，核对课程和账号。</p>
+    <p class="ad-hint">练习账号仅限本机，资料不会同步到机构。</p>`,
+    {foot:btn('','取消','data-dismiss','text')+btn('','仅在本机练习','data-invite-practice')+
+      btn('network','连接机构','data-invite-connect','primary')});
+  $('[data-invite-connect]',d).onclick=()=>{d.close();connection();};
+  $('[data-invite-practice]',d).onclick=()=>{d.close();issueForm(ctx,user,target);};
+}
+
+function issueForm(ctx,user,target) {
+  const local=target.mode==='local';
   if(user) {
-    return ask('重新签发邀请码','确认给'+user.name+'（'+ROLE[user.role]+' · '+user.username+'）重新签发？旧密码和原邀请码会立即失效，已登录的设备也会退出。','重新签发',
-      ()=>issue(ctx,'/api/users/'+safeId(user.id)+'/invite',{}));
+    return ask(local?'重新签发本机练习码':'重新签发邀请码','确认给'+user.name+'（'+ROLE[user.role]+' · '+user.username+'）重新签发？旧密码和原邀请码会立即失效，已登录的设备也会退出。','重新签发',
+      (_values,_form,d)=>issue(ctx,target,d,'/api/users/'+safeId(user.id)+'/invite',{}));
   }
-  const {mode}=invitationTarget(ctx.config);
-  const note=mode==='demo'?'当前是本机体验，请只用虚构姓名和账号。':mode==='local'?
-    '当前服务仅限本机。要邀请其他电脑上的老师，请先连接机构。':
+  const note=target.mode==='demo'?'当前是本机体验，请只用虚构姓名和账号。':local?
+    '仅在本机练习，请使用虚构姓名和账号。':
     '只需私发邀请，老师会自行设置密码。';
-  modal('邀请老师',field('name','姓名','',60,'autocomplete="off" autofocus')+
+  modal(local?'新建本机练习账号':'邀请老师',field('name','姓名','',60,'autocomplete="off" autofocus')+
     select('role','身份',roleChoices(ctx),'assistant',true)+
     field('username','登录账号','',48,'minlength="2" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="例如 lu.teacher"')+
     '<p class="ad-hint">账号可用字母、数字和 . _ @ -。'+note+'</p>',
-    {submit:'生成邀请码',onSubmit:values=>issue(ctx,'/api/users',{...values,username:accountName(values.username)})});
+    {submit:local?'生成本机练习码':'生成邀请码',onSubmit:(values,_form,d)=>issue(ctx,target,d,'/api/users',{...values,username:accountName(values.username)})});
 }
 
 function editStaff(ctx,u) {

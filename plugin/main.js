@@ -67,6 +67,158 @@ function button(box,label,action,cls='') {
   b.onclick=action;
   return b;
 }
+const assistantMessages={
+  ST_ASSISTANT_PLATFORM:'请核对教师端安装包是否适合这台电脑。',
+  ST_ASSISTANT_NETWORK:'助手组件暂时没下载完。请检查网络后重试。',
+  ST_ASSISTANT_VERIFY:'组件校验未通过，已停止安装。请重新获取。',
+  ST_ASSISTANT_WRITE:'无法保存助手组件。请检查磁盘空间和文件夹权限。',
+  ST_AI_PROFILE:'无法读取本机 Copilot 配置。请检查插件设置后重试。',
+  ST_AI_CUSTOM:'你选择的 OpenCode 路径已失效。请在 Copilot 设置中检查，原配置已保留。',
+  ST_AI_CHANGED:'准备期间配置有变化。请重新打开智能助手。',
+  ST_AI_AUTH_FAILED:'密钥未通过验证。请确认服务商、密钥和账号权限。',
+  ST_AI_NETWORK:'暂时无法连接模型服务。请检查网络后重试。',
+  ST_AI_MODELS:'这个账号暂时没有可用的对话模型。请检查服务商设置。',
+  ST_AI_RATE:'模型服务暂时限制了请求次数，请稍后重试。',
+  ST_AI_CONFIG:'模型还没有启用。请在 Copilot 设置中查看可用模型。',
+  ST_AI_STARTUP:'Copilot 暂时没有启动完成。请稍后重试。',
+  ST_AI_EXISTING:'已有同一服务商或自定义配置。为保留你的设置，请在 Copilot 中核对密钥和模型。'
+};
+class AssistantDialog extends Modal {
+  constructor(host,cp,api){
+    super(host.app);
+    this.host=host;this.api=api;
+    this.controller=new AbortController();
+    this.ctx={cp,app:host.app,folder:host.folder,signal:this.controller.signal,
+      writeRaw:(plugin,data)=>Plugin.prototype.saveData.call(plugin,data),
+      onProgress:event=>this.progress(event)};
+    this.provider='deepseek';
+  }
+  live(){return !this.host.ended&&this.host.assistantDialog===this&&!this.controller.signal.aborted;}
+  onOpen(){
+    this.shown=true;
+    this.modalEl.classList.add('st-sync-confirm','st-assistant-setup');
+    this.draw();
+  }
+  display(){
+    clearTimeout(this.showTimer);
+    if(!this.live())return;
+    if(!this.shown)this.open();
+    else this.draw();
+  }
+  draw(){
+    const box=this.contentEl;
+    box.empty();
+    this.titleEl.setText(this.ask?'连接智能助手':'智能助手');
+    this.key=null;
+    if(this.ask){
+      const tabs=box.createDiv({cls:'st-ai-providers',attr:{role:'group','aria-label':'模型服务'}});
+      const group=Object.entries(this.api.providers).map(([id,spec])=>{
+        const tab=button(tabs,spec.displayName,()=>{
+          if(this.busy||id===this.provider)return;
+          this.provider=id;this.key.value='';
+          this.draw();
+        });
+        tab.setAttribute('aria-pressed',String(id===this.provider));
+        return tab;
+      });
+      const label=box.createDiv({cls:'st-ai-label'});
+      const spec=this.api.providers[this.provider];
+      label.createEl('label',{text:spec.displayName+' API 密钥',attr:{for:'st-ai-key'}});
+      const link=button(label,'获取密钥',()=>void shell.openExternal(spec.keys),'st-ai-link');
+      setIcon(link.createSpan(),'arrow-up-right');
+      this.key=box.createEl('input',{attr:{id:'st-ai-key',type:'password',name:'apiKey',autocomplete:'off',
+        placeholder:'粘贴你的 API 密钥',autocapitalize:'off',spellcheck:'false',maxlength:'1024','aria-describedby':'st-ai-info'}});
+      box.createEl('p',{text:'密钥由本机 Copilot 保管，验证时仅连接所选服务商。模型用量按你的账号计费。',cls:'st-ai-hint',attr:{id:'st-ai-info'}});
+      this.tabs=group;
+    }
+    this.info=box.createDiv({cls:'st-ai-state',attr:{role:'status','aria-live':'polite'}});
+    this.bar=box.createEl('progress',{attr:{max:'100','aria-label':'准备助手组件'}});
+    this.bar.hidden=true;
+    const controls=box.createDiv({cls:'st-update-actions'});
+    this.more=button(controls,'Copilot 设置',()=>{
+      if(this.busy)return;
+      this.close();
+      this.app.setting.open();this.app.setting.openTabById('copilot');
+    },'st-ai-link');
+    button(controls,this.ask&&!this.busy?'稍后':'取消',()=>this.close(),'st-ai-cancel');
+    this.go=button(controls,this.ask?'连接并打开':'重试',()=>{
+      if(this.busy)return;
+      if(this.ask)void this.connect(this.provider,this.key.value.trim());
+      else void this.begin();
+    },'mod-cta');
+    if(this.key){
+      this.key.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing){e.preventDefault();this.go.click();}};
+      this.key.oninput=()=>{this.info.setText('');this.key.removeAttribute('aria-invalid');};
+      this.key.focus();
+    }
+    this.setBusy(this.busy);
+    if(this.last)this.progress(this.last);
+  }
+  setBusy(value){
+    this.busy=!!value;
+    for(const item of [this.key,this.go,this.more,...(this.tabs||[])])if(item)item.disabled=this.busy;
+    if(this.go)this.go.hidden=!this.ask&&this.busy;
+    if(!value&&this.bar)this.bar.hidden=true;
+  }
+  progress(event){
+    if(!this.live())return;
+    const {phase,total,received}=event;
+    this.last=event;
+    if(!this.shown&&phase==='download'){this.display();return;}
+    if(!this.shown||!this.info)return;
+    const percent=Math.min(100,Math.floor(100*(received||0)/(total||1)));
+    const message={startup:'正在启动 Copilot…',check:'正在检查本机组件…',key:'正在验证密钥…',
+      download:'首次使用，正在准备助手组件'+(total?' · '+percent+'%':'…'),verify:'正在核验组件…',
+      ready:'正在启用助手…',setup:'正在连接 Copilot…',chat:'正在打开对话…'}[phase];
+    this.info.classList.remove('is-error');
+    this.info.setText(message||'正在准备…');
+    this.bar.hidden=phase!=='download'||!total;
+    if(!this.bar.hidden)this.bar.value=percent;
+  }
+  fail(error){
+    if(!this.live())return;
+    if(error?.code==='ABORT_ERR')return this.dismiss();
+    this.last=null;
+    this.setBusy(false);
+    this.display();
+    this.info.classList.add('is-error');
+    this.info.setText(assistantMessages[error?.code]||'智能助手暂时没能打开。请重试，或在 Copilot 设置中检查连接。');
+    if(this.key&&error?.code==='ST_AI_AUTH_FAILED')this.key.setAttribute('aria-invalid','true');
+    this.key?.focus();
+  }
+  async begin(){
+    if(this.busy||!this.live())return;
+    this.setBusy(true);this.progress({phase:'startup'});
+    if(!this.shown)this.showTimer=setTimeout(()=>this.display(),700);
+    try{
+      const next=await this.api.prepare(this.ctx);
+      if(!this.live())return;
+      if(next==='key'){
+        this.ask=true;this.last=null;this.setBusy(false);this.display();return;
+      }
+      if(next==='runtime')await this.api.connect(this.ctx);
+      else await this.api.open(this.ctx);
+      this.dismiss();
+    }catch(error){this.fail(error);}
+  }
+  async connect(id,key){
+    if(this.busy||!this.live()||!this.ask)return;
+    if(!key){this.key.focus();this.info.setText('请先填写 API 密钥。');return;}
+    this.key.value='';this.setBusy(true);
+    try{await this.api.connect(this.ctx,id,key);this.dismiss();}
+    catch(error){this.fail(error);}
+    finally{key='';}
+  }
+  dismiss(){if(this.shown)this.close();else this.onClose();}
+  onClose(){
+    clearTimeout(this.showTimer);this.controller.abort();this.shown=false;
+    if(this.key)this.key.value='';
+    if(this.host.assistantDialog===this)this.host.assistantDialog=null;
+    this.contentEl.empty();
+    if(!this.host.ended)this.host.chrome();
+  }
+}
+
 const updateProblem=error=>({
   ST_HASH:'校验没有通过，请从双提官网下载完整的新版本重试。',
   ST_PATH:'发现异常文件或链接，未继续。请使用完整解压的官方安装包。',
@@ -89,18 +241,19 @@ const updateProblem=error=>({
 // Keep invitation contents in this modal and the verified teacher tab only.
 // No credentials in the Obsidian data file, command line, URLs, or storage.
 class JoinInstitution extends Modal {
-  constructor(plugin,initial=''){
+  constructor(plugin,initial='',development=false){
     super(plugin.app);
-    this.host=plugin;this.initial=initial;
+    this.host=plugin;this.initial=initial;this.development=development;
   }
   onOpen(){
     const h=this.host,box=this.contentEl;
     this.modalEl.classList.add('st-sync-confirm','st-connect');
-    this.titleEl.setText('连接机构');
-    const label=h.control?'机构连接码或 HTTPS 地址':'老师邀请、机构连接码或 HTTPS 地址';
-    box.createEl('p',{text:h.control?'请使用机构管理员保管的连接信息。连接成功后，使用本机构的管理员账号登录。':
+    const dev=this.development;
+    this.titleEl.setText(dev?'仅限本机联调':'连接机构');
+    const label=dev?'本机联调地址':h.control?'机构连接码或 HTTPS 地址':'老师邀请、机构连接码或 HTTPS 地址';
+    box.createEl('p',{text:dev?'仅供开发联调。只接受同一台电脑上的主控台临时地址，不能加入老师所在的机构。':h.control?'请使用机构管理员保管的连接信息。连接成功后，使用本机构的管理员账号登录。':
       '复制管理员私发的整条邀请，确认机构后再设置密码。已有账号也可以只填机构连接码或地址。'});
-    const input=this.input=box.createEl('textarea',{attr:{rows:4,placeholder:h.control?'粘贴机构连接码或输入地址':'在这里粘贴整条邀请',maxlength:'4096',
+    const input=this.input=box.createEl('textarea',{attr:{rows:4,placeholder:dev?'粘贴本机联调地址':h.control?'粘贴机构连接码或输入地址':'在这里粘贴整条邀请',maxlength:'4096',
       'aria-label':label,autocomplete:'off',spellcheck:'false',autocapitalize:'off'}});
     input.value=this.initial;
     this.initial='';
@@ -121,6 +274,7 @@ class JoinInstitution extends Modal {
       }
     },'mod-cta');
     const resolve=()=>{
+      if(dev)return {origin:h.profiles.developmentOrigin(input.value)};
       const dest=h.profiles.destination(input.value);
       if(h.control&&dest.meeting)throw Error('这是同网演示邀请。请在双提教师端连接。');
       if(h.control&&dest.invitation)throw Error('这是教师邀请。请用双提教师端打开，或在老师账号中点「打开教师端」。');
@@ -129,11 +283,11 @@ class JoinInstitution extends Modal {
     const check=()=>{
       hint.dataset.error='false';go.disabled=true;
       if(!input.value.trim()){
-        hint.setText('仅使用可信来源的邀请。请勿在这里输入自己的密码。');return;
+        hint.setText(dev?'这里只接收本机地址，请勿粘贴邀请。':'仅使用可信来源的邀请。请勿在这里输入自己的密码。');return;
       }
       try{
         const d=resolve();
-        hint.setText(d.meeting?'同网演示 · 仅限虚拟资料。请使用临时密码。关闭演示后恢复原连接。':(d.invitation?'已识别教师邀请。':'')+(d.code?
+        hint.setText(dev?'只在本机打开临时联调服务，关闭后不会记住地址。':d.meeting?'同网演示 · 仅限虚拟资料。请使用临时密码。关闭演示后恢复原连接。':(d.invitation?'已识别教师邀请。':'')+(d.code?
           '机构标识 '+d.fingerprint.slice(0,6)+' · '+d.fingerprint.slice(-6)+'，连接后将核对服务器身份。':
           '请确认机构地址 '+d.origin)+(h.prefs.origin?' 当前登录将结束。':''));
         go.disabled=false;
@@ -154,14 +308,14 @@ class JoinInstitution extends Modal {
   }
 }
 
-function deliverToPage(web,pageURL,name,detail){
+function deliverToPage(web,pageURL,name,detail,ack=true){
   // Only static event types are accepted. JSON data never becomes program text.
   const u=new URL(pageURL);
-  const data=JSON.stringify([u.origin,u.pathname,name,detail]).replace(/</g,'\\u003c')
+  const data=JSON.stringify([u.origin,u.pathname,name,detail,ack]).replace(/</g,'\\u003c')
     .replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
-  return web.executeJavaScript(`(([o,p,t,d])=>{
+  return web.executeJavaScript(`(([o,p,t,d,ack])=>{
     if(location.origin!==o||location.pathname!==p)return false;
-    const event=new CustomEvent(t,{detail:d,cancelable:t==='st-notification'});
+    const event=new CustomEvent(t,{detail:d,cancelable:t==='st-notification'||(t==='st-invitation'&&ack)});
     window.dispatchEvent(event);
     return !event.cancelable||event.defaultPrevented;
   })(${data})`);
@@ -370,8 +524,8 @@ class WorkPage extends ItemView {
   getDisplayText(){return this.practice?'演练 · '+practiceRoles[this.practice]:this.admin?'双提主控台':this.teacherTab?'双提教师端':'双提工作台';}
   getIcon(){return this.host.control?'panels-top-left':'book-open-check';}
   async onOpen(){void this.loadPage();}
-  async onClose(){this.generation++;this.web=null;this.contentEl.empty();this.host.chrome();}
-  message(title,caption,retry=false){
+  async onClose(){this.generation++;clearTimeout(this.retryTimer);this.connectionFailed=null;this.web=null;this.contentEl.empty();this.host.chrome();}
+  message(title,caption,retry=false,recover=null){
     this.web=null;
     this.contentEl.empty();
     const box=this.contentEl.createDiv({cls:'st-sync-launch'});
@@ -379,12 +533,58 @@ class WorkPage extends ItemView {
     box.createEl('h2',{text:title});
     box.createEl('p',{text:caption});
     if(retry){
-      box.createEl('button',{text:'重试',cls:'mod-cta'}).onclick=()=>this.loadPage();
+      box.createEl('button',{text:recover?'重新连接':'重试',cls:'mod-cta'}).onclick=recover||(()=>this.loadPage());
+      box.createEl('button',{text:'软件更新'}).onclick=()=>this.host.check(true);
       box.createEl('button',{text:'连接机构'}).onclick=()=>this.host.address();
       if(this.host.prefs.origin||this.host.channel||this.host.invalidProfile)
         box.createEl('button',{text:this.host.meetingReturn?'退出同网演示':'返回本机'}).onclick=()=>this.host.handle({action:'local'});
       box.createEl('button',{text:'查看安装说明'}).onclick=()=>shell.openExternal(HOMEPAGE+'guide/');
     }
+  }
+  resumeConnection(channel){
+    if(!this.host.ended&&channel===this.host.channel&&channel===this.connectionFailed&&
+      channel.state==='ready'&&!this.web)void this.loadPage();
+  }
+  failedPage(origin,kind,code){
+    const p=this.host,gen=this.generation,channel=p.channel;
+    const local=/^http:\/\/127\.0\.0\.1:\d+$/.test(origin);
+    const managed=local&&channel&&channel.state==='ready'&&p.prefs.origin===origin;
+    const detail=Number.isInteger(code)?'（加载错误 '+code+'）':'';
+    const blocked=kind==='navigation',unsupported=kind==='component';
+    const message=blocked?'为保护账号，已停止打开不属于当前工作台的页面。':
+      unsupported?'此版本的 Obsidian 无法显示工作台。请更新 Obsidian 桌面安装程序后重试。':
+      kind==='renderer'?'工作台页面意外关闭。请重新打开，再核对最后一次保存。':
+      managed?'这台电脑未能加载机构登录页。请点「重新连接」，无需重新注册。'+detail:
+      p.prefs.origin?(local?'本机联调地址只在原电脑上有效。跨电脑请点「连接机构」，粘贴管理员在机构主控台新发的邀请。':
+        '请检查网络或机构地址 '+origin+detail):'请确认已解压整个仓库，并选择了匹配的设备版本。';
+    if(!managed||blocked||unsupported){
+      this.connectionFailed=null;
+      this.message('暂时无法打开工作台',message,true);
+      return;
+    }
+    this.web=null;
+    this.connectionFailed=channel;
+    const current=()=>!p.ended&&this.generation===gen&&channel===p.channel&&
+      channel.state==='ready'&&origin===p.prefs.origin&&this.connectionFailed===channel&&!this.web;
+    const rebuild=()=>!p.pages().some(v=>v!==this&&v.web)&&channel.reconnect?.()===true;
+    // Only retry a document load. Never replay registration, passwords or a save.
+    if(!this.retriedPage){
+      this.retriedPage=true;
+      this.message(this.getDisplayText(),'正在重新打开工作台…');
+      this.retryTimer=setTimeout(()=>{if(current())void this.loadPage();},650);
+      return;
+    }
+    const transport=kind==='load'&&[-2,-7,-21,-100,-101,-102,-103,-104,-105,-106,-109,-111,-118,-324].includes(code);
+    if(transport&&!this.rebuiltBridge){
+      this.rebuiltBridge=true;
+      if(rebuild())return;
+    }
+    this.message('暂时无法打开工作台',message,true,()=>{
+      if(!current())return;
+      this.retriedPage=false;
+      this.rebuiltBridge=true;
+      if(!transport||!rebuild())void this.loadPage();
+    });
   }
   async mark(visible){
     const web=this.web;
@@ -404,6 +604,12 @@ class WorkPage extends ItemView {
   }
   async loadPage(){
     const gen=++this.generation,p=this.host;
+    clearTimeout(this.retryTimer);
+    this.connectionFailed=null;
+    if(this.loadingChannel!==p.channel||this.recoveryCode!==p.prefs.cloudCode){
+      this.retriedPage=false;this.rebuiltBridge=false;
+      this.loadingChannel=p.channel;this.recoveryCode=p.prefs.cloudCode;
+    }
     if(p.invalidProfile){this.message('机构信息不完整','请用管理员发来的连接码重新连接，或明确选择返回本机。',true);return;}
     if(p.channel&&p.channel.state!=='ready'){p.channel.render(this);return;}
     this.message(this.getDisplayText(),'正在打开工作台…');
@@ -429,9 +635,8 @@ class WorkPage extends ItemView {
       web.setAttribute('webpreferences','contextIsolation=yes,sandbox=yes,nodeIntegration=no,webSecurity=yes');
       web.setAttribute('title',this.getDisplayText());
       const current=()=>web===this.web&&gen===this.generation&&!p.ended;
-      const failed=()=>{
-        if(current())this.message('暂时无法打开工作台',p.prefs.origin?'请检查网络或机构地址 '+origin:'请确认已解压整个仓库，并选择了匹配的设备版本。',true);
-      };
+      let committed=false;
+      const failed=(kind,code)=>{if(current())this.failedPage(origin,kind,code);};
       const trusted=value=>{try{const u=new URL(value);return u.origin===origin&&u.pathname===url.pathname;}catch{return false;}};
       const openNotice=async key=>{
         if(!current()||!trusted(web.getURL()))return;
@@ -443,13 +648,22 @@ class WorkPage extends ItemView {
         }
       };
       for(const event of ['did-navigate','will-navigate','did-redirect-navigation'])web.addEventListener(event,e=>{
-        if(current()&&e.isMainFrame!==false&&e.url&&!trusted(e.url)){e.preventDefault();failed();}
+        if(!current()||e.isMainFrame===false||!e.url)return;
+        // A fresh guest may report its initial empty document before loading our URL.
+        if(!committed&&event==='did-navigate'&&e.url==='about:blank')return;
+        if(!trusted(e.url)){e.preventDefault();failed('navigation');return;}
+        if(event==='did-navigate')committed=true;
       });
-      web.addEventListener('dom-ready',()=>{if(current()){this.badgeKey=null;p.markUpdate();}});
+      web.addEventListener('dom-ready',()=>{
+        if(!current()||!trusted(web.getURL()))return;
+        committed=true;this.badgeKey=null;p.markUpdate();
+        // A crash loop immediately after dom-ready must still respect the retry budget.
+        this.retryTimer=setTimeout(()=>{if(current()){this.retriedPage=false;this.rebuiltBridge=false;}},30000);
+      });
       web.addEventListener('did-fail-load',e=>{
-        if(e.isMainFrame!==false&&e.errorCode!==-3)failed();
+        if(e.isMainFrame!==false&&e.errorCode!==-3)failed('load',e.errorCode);
       });
-      web.addEventListener('render-process-gone',failed);
+      web.addEventListener('render-process-gone',()=>failed('renderer'));
       web.addEventListener('console-message',e=>{
         if(!current()||!e.message?.startsWith('shuangti-host:')||e.message.length>5000)return;
         try{
@@ -469,9 +683,19 @@ class WorkPage extends ItemView {
             if(!this.admin&&!this.teacherTab&&pending&&pending.expires>Date.now()&&
               pending.partition===p.partition&&pending.code===(p.prefs.cloudCode||'')&&
               (pending.code?p.channel?.state==='ready'&&p.prefs.origin===origin:pending.origin===origin)){
-              p.clearInvitation();
-              void deliverToPage(web,url.href,'st-invitation',{text:pending.invitation})
-                .catch(()=>new Notice('请在首次注册页粘贴完整邀请。'));
+              if(pending.delivery===web)return;
+              pending.delivery=web;
+              const live=()=>current()&&p.pending===pending&&pending.delivery===web&&
+                pending.partition===p.partition&&pending.code===(p.prefs.cloudCode||'')&&p.prefs.origin===origin;
+              void Promise.resolve().then(()=>{
+                if(!live()||pending.expires<=Date.now())return false;
+                // Servers through 2.1.2 receive this event but have no receipt support.
+                return deliverToPage(web,url.href,'st-invitation',{text:pending.invitation},cmd.ack===1);
+              }).then(accepted=>{
+                if(!live())return;
+                if(accepted)p.clearInvitation();
+                else new Notice('邀请尚未送达，请在首次注册页粘贴完整邀请。');
+              }).catch(()=>{if(live())new Notice('邀请尚未送达，请重新打开工作台或粘贴完整邀请。');});
             }
             return;
           }
@@ -492,7 +716,7 @@ class WorkPage extends ItemView {
       });
       this.contentEl.empty();this.web=web;
       web.setAttribute('src',url.href);this.contentEl.appendChild(web);
-      if(typeof web.getURL!=='function')failed();
+      if(typeof web.getURL!=='function')failed('component');
       p.chrome();
     }catch{
       if(gen===this.generation&&!p.ended)this.message('工作台未能启动','请保留原仓库，检查磁盘空间和写入权限，并确认安装包与设备匹配。升级前备份失败时，工作台会停止启动以保护原档案。',true);
@@ -511,8 +735,8 @@ class ConfigTab extends PluginSettingTab {
       new Setting(el).setName(back).setDesc(p.meetingReturn?'退出后恢复演示前的连接，演示资料不会带入原工作台。':'不会把机构数据复制到本机体验库。')
         .addButton(b=>b.setButtonText(back).onClick(()=>p.handle({action:'local'})));
     }
-    if(p.control&&!p.prefs.origin&&!p.channel)new Setting(el).setName('本机联调').setDesc('只在同一台电脑上试用。把地址填入教师端的「连接机构」。重开主控台后请重新复制。')
-      .addButton(b=>b.setButtonText('复制地址').onClick(()=>p.copyLocal()));
+    if(p.control&&!p.prefs.origin&&!p.channel)new Setting(el).setName('本机练习').setDesc('查看这台电脑上的资料，或用独立标签练习登录。跨电脑协作请先连接机构。')
+      .addButton(b=>b.setButtonText('打开教师端').onClick(()=>p.teacherWindow()));
     new Setting(el).setName('接收更新提醒').setDesc('启动时检查，运行时每 6 小时检查。只读取公开的版本信息。')
       .addToggle(t=>t.setValue(p.prefs.automaticUpdates).onChange(value=>p.toggleChecks(value)));
     new Setting(el).setName('当前版本 v'+p.manifest.version).addButton(b=>b.setButtonText('检查更新').onClick(()=>p.check(true)));
@@ -564,7 +788,11 @@ module.exports=class Shuangti extends Plugin {
     this.addCommand({id:'updates',name:'软件更新',callback:()=>this.check(true)});
     this.addCommand({id:'upgrade-old-vault',name:'升级旧仓库',callback:()=>this.oldVault()});
     this.addCommand({id:'connect',name:'连接机构',callback:()=>this.address()});
-    if(this.control)this.addCommand({id:'local-address',name:'复制本机联调地址',callback:()=>this.copyLocal()});
+    if(this.control)this.addCommand({id:'local-address',name:'开发者：复制本机联调地址',callback:()=>this.copyLocal()});
+    else this.addCommand({id:'development',name:'开发者：连接本机联调地址',callback:()=>{
+      if(this.joinDialog||this.ended)return;
+      this.joinDialog=new JoinInstitution(this,'',true);this.joinDialog.open();
+    }});
     this.addRibbonIcon('book-open-check',title,()=>this.show());
     this.tab=new ConfigTab(this);this.addSettingTab(this.tab);
     this.registerEvent(this.app.workspace.on('active-leaf-change',()=>this.chrome()));
@@ -675,7 +903,7 @@ module.exports=class Shuangti extends Plugin {
         if(worker!==this.worker)return;
         this.worker=null;this.starting=null;this.firstCode='';
         if(!ready)reject(Error('not ready'));
-        if(ready&&!this.ended&&!this.prefs.origin)
+        if(ready&&!this.ended&&!this.prefs.origin&&!this.channel&&!this.invalidProfile)
           for(const v of this.pages())v.message('本机服务已停止','请重新打开本机工作台。',true);
       };
       const timer=setTimeout(()=>{finish();worker.kill();},300000);
@@ -693,7 +921,7 @@ module.exports=class Shuangti extends Plugin {
   }
   async copyLocal(){
     if(this.prefs.origin||this.channel||this.invalidProfile)return new Notice('请使用主控台「老师账号」的邀请功能。');
-    try{await navigator.clipboard.writeText(await this.local());new Notice('已复制。仅本机可用，重开主控台后请重新复制。');}
+    try{await navigator.clipboard.writeText(await this.local());new Notice('仅限本机。在同一台电脑的教师端命令面板里选「开发者：连接本机联调地址」。');}
     catch{new Notice('未能复制本机地址，请确认主控台已打开。');}
   }
   address(url=''){
@@ -875,10 +1103,9 @@ module.exports=class Shuangti extends Plugin {
         break;
       }
       case 'copilot':{
-        if(this.control)return;
+        if(this.control||this.assistantDialog||this.waitingForCopilot)return;
         let cp=this.app.plugins?.plugins?.copilot;
         if(!cp&&this.app.plugins?.enabledPlugins?.has('copilot')){
-          if(this.waitingForCopilot)return;
           this.waitingForCopilot=true;
           try{
             new Notice('Copilot 首次启动稍慢，准备好后自动打开。');
@@ -893,7 +1120,18 @@ module.exports=class Shuangti extends Plugin {
             this.app.setting.open();this.app.setting.openTabById('community-plugins');
           }).open();return;
         }
-        if(typeof cp.activateAgentView==='function'&&cp.canUseAgentView?.()!==false)await cp.activateAgentView(true);
+        if(typeof cp.activateAgentView==='function'&&typeof cp.loadData==='function'&&
+           typeof cp.loadSettings==='function'&&(cp.whenStarted||cp.agentSessionManager)){
+          try{
+            const api=require(path.join(this.folder,'server','assistant.cjs'));
+            this.assistantDialog=new AssistantDialog(this,cp,api);
+            await this.assistantDialog.begin();
+          }catch{
+            this.assistantDialog?.dismiss();
+            new Notice('助手组件加载失败。请在软件更新中检查当前版本。');
+          }
+        }
+        else if(typeof cp.activateAgentView==='function'&&cp.canUseAgentView?.()!==false)await cp.activateAgentView(true);
         else if(typeof cp.activateView==='function')await cp.activateView(true);
         else if(!this.app.commands.executeCommandById('copilot:agent-chat-open-window'))new Notice('请在 Copilot 设置中完成首次配置。');
         this.chrome();
@@ -903,6 +1141,7 @@ module.exports=class Shuangti extends Plugin {
   }
   onunload(){
     this.ended=true;this.firstCode='';this.clearInvitation();this.channel?.shutdown();this.joinDialog?.close();
+    this.assistantDialog?.dismiss();
     this.updatesDialog?.close();
     document.body.classList.remove('st-sync-active');delete document.body.dataset.stSyncTheme;
     const worker=this.worker;

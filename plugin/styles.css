@@ -10,7 +10,7 @@ body.st-sync-active .workspace-leaf-content:is([data-type="shuangti-sync"],[data
 body.st-sync-active .workspace-tab-header-container{background:var(--st-side)!important;border-color:var(--st-line);--tab-text-color:var(--st-label);--tab-text-color-active:var(--st-label);--tab-container-background:var(--st-side);--tab-background-active:var(--st-surface)}
 body.st-sync-active .workspace-tab-header.is-active{background:var(--st-surface)!important}
 body.st-sync-active .st-sync-launch :is(h2,p){color:var(--st-label)}
-.st-sync-launch{margin:auto;display:grid;justify-items:center;text-align:center;gap:16px;max-width:470px;padding:30px;color:#16344b;font-size:15px}
+.st-sync-launch{margin:auto;max-height:100%;box-sizing:border-box;overflow-y:auto;display:grid;justify-items:center;text-align:center;gap:16px;max-width:470px;padding:30px;color:#16344b;font-size:15px}
 .st-sync-launch h2{font-weight:650;color:inherit;font-size:22px;margin:0}
 .st-sync-launch p{margin:0;color:#476880;overflow-wrap:anywhere;line-height:1.75}
 .st-sync-launch svg{height:32px;width:32px;color:#0869ab}
@@ -151,3 +151,31 @@ body[data-st-sync-theme=night] .st-org-icon {color:#99caff}
 .st-org-footer{display:flex;align-items:center;gap:4px;justify-content:center;margin-top:18px}
 .st-org-footer button{box-shadow:none;background:transparent;color:var(--st-muted,var(--text-muted));font-size:13px;cursor:pointer}
 .st-org-footer button:hover,.st-connect button:not(.mod-cta):hover{background:var(--st-soft,var(--background-modifier-hover))}
+
+/* The assistant onboarding lives in the host, outside the teaching webview. */
+.modal.st-assistant-setup{width:min(452px,94vw);border-radius:18px;padding:24px 26px;background:var(--st-surface,var(--background-primary));--st-ink:var(--st-act,#125eca)}
+.st-assistant-setup .modal-title{font-size:20px;font-weight:650;line-height:1.45}
+.st-assistant-setup .modal-header{margin-bottom:18px}
+.st-assistant-setup .modal-content{padding:0}
+.st-assistant-setup .st-ai-providers{display:flex;padding:4px;gap:4px;background:var(--st-side,var(--background-secondary));border-radius:12px;margin-bottom:20px}
+.st-assistant-setup button{border-radius:9px;padding:9px 14px;white-space:nowrap}
+.st-assistant-setup button:not(.mod-cta){background:transparent;box-shadow:none;color:var(--st-muted,var(--text-muted))}
+.st-assistant-setup .st-ai-providers button{flex:1;min-height:34px;padding:6px}
+.st-assistant-setup .st-ai-providers button[aria-pressed=true]{background:var(--st-card,var(--background-primary));color:var(--st-ink);box-shadow:0 1px 4px #081f451c}
+.st-assistant-setup .st-ai-label{display:flex;align-items:center;justify-content:space-between;gap:8px;font-weight:550;font-size:14px;margin-bottom:7px}
+.st-assistant-setup button.st-ai-link{display:inline-flex;align-items:center;gap:3px;min-height:28px;padding:4px;color:var(--st-ink);font-weight:500;font-size:13px;margin-right:auto}
+.st-assistant-setup .st-ai-label button.st-ai-link{margin-right:0}
+.st-assistant-setup .st-ai-link svg{display:block;width:14px;height:14px}
+.st-assistant-setup button:not(.mod-cta):hover:not(:disabled){background:var(--st-soft,var(--background-modifier-hover))}
+.st-assistant-setup button.mod-cta:hover:not(:disabled){filter:brightness(1.08)}
+.st-assistant-setup button:disabled{opacity:.6}
+.st-assistant-setup input[type=password]{display:block;width:100%;height:44px;padding:0 12px;margin-bottom:9px;background:var(--st-card,var(--background-primary));border:1px solid var(--st-line,var(--background-modifier-border));border-radius:9px;color:var(--st-label,var(--text-normal));box-shadow:none}
+.st-assistant-setup input:focus,.st-assistant-setup button:focus-visible{outline:3px solid var(--st-soft,#d0e5ff);border-color:var(--st-ink)}
+.st-assistant-setup .st-ai-hint{font-size:13px;color:var(--st-muted,var(--text-muted));margin:0}
+.st-assistant-setup .st-ai-state{font-size:14px;line-height:1.55;overflow-wrap:anywhere}
+.st-assistant-setup .st-ai-state:not(:empty){margin-top:12px}
+.st-assistant-setup .st-ai-state.is-error{color:var(--text-error,#a43b27)}
+.st-assistant-setup progress{width:100%;accent-color:var(--st-act);height:7px;margin:10px 0 0}
+.st-assistant-setup [hidden]{display:none!important}
+body[data-st-sync-theme=night] .st-assistant-setup{--st-ink:#8aceff}
+@media(max-width:440px){.modal.st-assistant-setup{padding:20px}.st-assistant-setup button{padding:8px 10px}.st-assistant-setup .st-update-actions{gap:5px}}

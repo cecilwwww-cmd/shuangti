@@ -3,6 +3,8 @@ from contextlib import redirect_stderr, redirect_stdout
 from importlib.util import module_from_spec, spec_from_file_location
 from io import BytesIO, StringIO
 from pathlib import Path
+import hashlib
+import json
 import stat
 import unittest
 from unittest.mock import MagicMock, patch
@@ -122,6 +124,38 @@ class ReleaseAuditTests(unittest.TestCase):
             self.audit.archive(make_zip([(path, data)]), "bundle")
             self.assertGreater(self.audit.issues, before)
         self.assertNotIn(MARKER, self.log.getvalue())
+
+    def test_opencode_requires_pinned_teacher_binary_and_license(self):
+        payload = b"test binary"
+        notice = b"test license"
+        pin = {"binaryBytes": len(payload), "binarySha256": hashlib.sha256(payload).hexdigest()}
+        specs = {"platforms": {p: pin for p in ("windows-x64-baseline", "darwin-x64-baseline", "darwin-arm64")}}
+        source = ("module.exports = " + json.dumps(specs) + ";").encode()
+        self.audit.check("server/assistant-assets.cjs", "index", lambda: source)
+        self.audit.check("public/opencode-license.txt", "index", lambda: notice)
+
+        def entry(name, body, mode=0o755, vault="双提教师端"):
+            info = ZipInfo(vault + "/" + audit.PLUGIN + "runtime/" + name)
+            info.external_attr = (stat.S_IFREG | mode) << 16
+            return info, body
+
+        for name in ("opencode", "opencode.exe"):
+            good = [entry(name, payload), entry("opencode-LICENSE.txt", notice, 0o644)]
+            self.audit.archive(make_zip(good), "teacher")
+        self.assertEqual(self.audit.issues, 0)
+        for bad in (
+            good[:1], good[1:], good + [entry("opencode", payload)],
+            [entry("opencode", b"fake binary"), good[1]],
+            [entry("opencode", payload, 0o644), good[1]],
+            [good[0], entry("opencode-LICENSE.txt", b"fake license", 0o644)],
+            [entry("opencode-backup", payload), good[1]],
+        ):
+            before = self.audit.issues
+            self.audit.archive(make_zip(bad), "teacher")
+            self.assertGreater(self.audit.issues, before)
+        before = self.audit.issues
+        self.audit.archive(make_zip([entry("opencode", payload, vault="双提主控台")], "双提主控台"), "admin")
+        self.assertGreater(self.audit.issues, before)
 
     def test_opaque_binary_and_changed_screenshots(self):
         data = b"\x89PNG\r\n\x1a\n" + b"demo"

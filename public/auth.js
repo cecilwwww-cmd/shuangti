@@ -16,14 +16,15 @@ function entry(ctx,step,title,html,wide=false) {
   const {signal}=currentEntry;
   window.addEventListener('pagehide',()=>{clearCredentials();ctx.firstCode=null;},{signal});
   const {config}=ctx,back=step===0?'':btn('chevron-left','返回','data-return','text');
-  const visibleConnect=config.demo&&step<2;
+  const localGate=isAdminApp&&step===0&&embedded&&!config.demo&&invitationTarget(config).mode==='local';
+  const visibleConnect=localGate||config.demo&&step<2;
   const network=config.demo?'仅含虚拟师生，资料保存在本机':config.meeting?'同网演示 · 请只用临时密码和虚拟资料':config.cloudCode?'已连接机构':
-    (['localhost','127.0.0.1','[::1]'].includes(location.hostname)?'本机服务 · ':'')+location.host;
+    ['localhost','127.0.0.1','[::1]'].includes(location.hostname)?(localGate?'尚未连接机构':'仅限本机练习'):location.host;
   $('#app').innerHTML=`<main class="entry"><div class="entry-brand">${brand(isAdminApp?'账号与课程管理':'教师端')}<div class="inline">${config.demo?tag('本机体验'):''}${btn('help-circle','使用说明','data-help','text')}</div></div>
   <section class="login-pane ${wide?'wide':''}">
   ${isAdminApp?'':`<ol class="steps">${steps.map((s,i)=>`<li class="${step===i?'current':step>i?'past':''}" ${i===step?'aria-current="step"':''}><span>${step>i?icon('check',15):i+1}</span>${s}</li>`).join('')}</ol>`}
   <h1>${E(title)}</h1>${html}
-  ${visibleConnect?`<div class="entry-connect">${btn('network',isAdminApp?'连接机构':'我有邀请，连接机构','data-connect','primary')}</div>`:''}
+  ${visibleConnect?`<div class="entry-connect">${btn('network',isAdminApp?'连接机构':'我有邀请，连接机构','data-connect','primary')}${localGate?btn('monitor','仅在本机练习','data-local-practice','text'):''}</div>`:''}
   </section>
   <div class="entry-footer">${isAdminApp?'':back}${embedded&&new URLSearchParams(location.search).has('institution')?btn('monitor',config.meeting?'退出演示':'返回本机','data-local','text'):''}<span>${E(network)}</span>${visibleConnect?'':btn('network','连接机构','data-connect',stored.get('institution')?'':'text')}${embedded&&(isAdminApp||step===0)?btn('package-open','软件更新','data-release','text'):''}</div></main>`;
   $('[data-help]').onclick=()=>visit('/manual/');
@@ -76,8 +77,19 @@ function setupPaste(target,accept,role=''){
 }
 
 export function chooseRole(ctx){
-  if(isAdminApp)return login(ctx,'admin');
   const target=invitationTarget(ctx.config);
+  if(isAdminApp){
+    if(embedded&&target.mode==='local'&&!ctx.localPractice){
+      entry(ctx,0,'连接你的机构',`<p class="hint">要邀请其他电脑上的老师，请先填入机构连接码，用机构管理员账号登录。</p>
+        <p class="hint">查看这台电脑上原有的资料，或试用主控台，可选择本机练习。资料不会自动上传。</p>`);
+      $('[data-local-practice]').onclick=()=>{
+        ctx.localPractice=true;
+        login(ctx,'admin');
+      };
+      return;
+    }
+    return login(ctx,'admin');
+  }
   const leader=teacherRoles(ctx.config).includes('leader') && (!ctx.config.demo || ctx.config.accounts?.some(u=>u.role==='leader'));
   const signal=entry(ctx,0,ctx.config.demo?'选择体验身份':'选择你的身份',`<div class="roles${leader?' with-leader':''}">
     <button data-role="assistant"><span class="entry-symbol">${icon('user-round',31)}</span><strong>联席老师</strong><p>收小黑板，记录答疑</p></button>
@@ -100,10 +112,10 @@ export function chooseRole(ctx){
   setupPaste(target,open);
   if(embedded){
     window.addEventListener('st-invitation',event=>{
-      try{open(verifiedInvitation(event.detail?.text,target));}
+      try{open(verifiedInvitation(event.detail?.text,target));event.preventDefault();}
       catch(err){toast(err.message);}
     },{once:true,signal});
-    hostCommand('invitation-ready');
+    hostCommand('invitation-ready',{ack:1});
   }
 }
 
@@ -140,7 +152,7 @@ export function login(ctx,role,activate=Boolean(ctx.firstCode),notice='',invite=
   const title=activate?(isAdminApp?'开通主控台':ROLE[role]+'注册'):ROLE[role]+'登录';
   const setLabel=activate?'激活并登录':'登录';
   const signal=entry(ctx,1,title,`<form id="credentials" method="post" autocomplete="off">
-    ${bootstrap?'<p class="hint">已确认本机身份。请为管理员账号设置密码。</p>':''}
+    ${bootstrap?'<p class="hint">这是本机练习库，账号和邀请只在这台电脑上有效。请设置本机管理员密码。</p>':''}
     ${notice?`<p class="hint" role="status">${E(notice)}</p>`:''}
     ${teacherInvite?pasteControl()+'<p class="hint" data-filled role="status" hidden>已填入账号和邀请码，请设置自己的密码。</p>':''}
     <fieldset data-fields>

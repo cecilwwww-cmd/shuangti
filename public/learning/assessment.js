@@ -1,10 +1,12 @@
 import {addDays, assessmentOf, assessmentProgress, assessmentRows, describes, gatesOf, monday, passSummary, rounds, shortDate} from './model.js';
 import {button, chip, dialog, e, empty, field, formError, header, iconButton, input, recordRows, saveBar, search, select, statusChip, studentLabel, tabs} from './ui.js';
 import {createRecord, newKey, updateRecord} from './io.js';
+import {attendancePage, attendanceWeeks, studentAttendance} from './attendance.js';
 
-export function weekOf(ui) {
+export function weekOf(ui,s) {
+  const records=s?(ui.byStudent.get(s.id)||[]):ui.records;
   return /^\d{4}-\d{2}-\d{2}$/.test(ui.params.week||'') ? monday(ui.params.week) :
-    (ui.state.term?.archived ? ui.records.find(r=>r.stage==='三关')?.date : '') || monday();
+    (ui.state.term?.archived ? records.find(r=>r.type==='assessment'&&r.stage==='三关')?.date : '') || monday();
 }
 export const studentWeek = (ui, s, week) => assessmentOf(ui.byStudent.get(s.id)||[],week);
 export function fourWeeks(ui,s,base) {
@@ -25,17 +27,17 @@ export function assessmentPane(ui,s) {
   const list=ui.byStudent.get(s.id)||[];
   const scores=list.filter(r=>r.type==='assessment' && r.stage==='三关');
   const images=list.filter(r=>r.type==='assessment' && r.stage!=='三关');
-  const week=weekOf(ui);
+  const week=weekOf(ui,s);
   return `<section class="card ly-panel ly-stack">
     <div class="ly-row ly-spread"><h2>期末测评</h2>${ui.writable ? button(ui,'gates','登记本周测评','pencil','btn',{id:s.id,week}) : ''}</div>
     ${scores.length?`<div class="ly-scroll"><table class="ly-table ly-gradebook">
       <thead><tr><th>当周周一</th>${rounds.map(s=>`<th>${s}</th>`).join('')}<th>进度</th><th></th></tr></thead>
       <tbody>${scores.map(r=>`<tr>
         <td>${e(r.date)}</td>${gatesOf(r).map(g=>`<td>${g?statusChip(g):'—'}</td>`).join('')}
-        <td>${e(assessmentProgress(r))}</td><td>${ui.writable?
-          button(ui,'gates','修改','pencil','ly-link',{id:s.id,week:r.date}):
-          button(ui,'open','查看','','ly-link',{id:r.id})}</td></tr>`).join('')}</tbody>
+        <td>${e(assessmentProgress(r))}</td><td>${button(ui,'open','查看','','ly-link',{id:r.id})}
+          ${ui.writable?button(ui,'gates','修改','pencil','ly-link',{id:s.id,week:r.date}):''}</td></tr>`).join('')}</tbody>
     </table></div>` : empty(ui,'暂无测评成绩','','clipboard-check')}
+    ${studentAttendance(ui,s)}
     ${images.length ? `<h3>测评原图</h3>${recordRows(ui,images,false)}`:''}
   </section>`;
 }
@@ -94,6 +96,22 @@ export function editGates(ui,s,week,at=-1,after) {
   };
 }
 export function assessmentPage(ui) {
+  const weeks=attendanceWeeks(ui.students,ui.records);
+  const history=weeks.length && (ui.params.assessmentView==='attendance' ||
+    (!ui.params.assessmentView && ui.state.term?.archived && !ui.params.week));
+  const switcher=weeks.length?tabs(ui,'assessment-view',[['grades','三关成绩'],['attendance','出勤与跟进']],
+    history?'attendance':'grades',true):'';
+  if(history) attendancePage(ui,weeks,switcher);
+  else gradesPage(ui,switcher);
+  for(const tab of ui.page.querySelectorAll('[data-la="assessment-view"]')) tab.onclick=evt=>{
+    evt.stopPropagation();
+    if(tab.getAttribute('aria-pressed')==='true') return;
+    ui.params.assessmentView=tab.dataset.value;
+    assessmentPage(ui);
+    ui.page.querySelector('[data-la="assessment-view"][aria-pressed="true"]')?.focus({preventScroll:true});
+  };
+}
+function gradesPage(ui,switcher) {
   let week=weekOf(ui),group=ui.students.some(s=>s.classId===ui.params.group)?ui.params.group:'';
   const container=ui.page;
   const classes=()=>Array.from(ui.classes.values()).filter(c=>ui.students.some(s=>s.classId===c.id));
@@ -103,6 +121,7 @@ export function assessmentPage(ui) {
     ${iconButton(ui,'next','下一周','chevron-right')}
     ${button(ui,'now','本周')}
   </div>`)}
+  ${switcher}
   <div class="ly-row ly-spread">
     <div data-classes></div>
     ${ui.writable?button(ui,'collect-assessment','收测评原图','image-plus'):''}

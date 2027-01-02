@@ -23,7 +23,12 @@ const classChoices = s=>s.classes.map(c=>[c.id,c.name]);
 const status = u=>!u.active ? tag('已停用','quiet') : u.activated ? tag('已激活','green') : tag('待激活','amber');
 const userAt = (s,id)=>s.users.find(u=>u.id===id);
 const missing = (s,id)=>!userAt(s,id)?.active;
-const unassigned = (s,student)=>missing(s,student.assistantId);
+const ownersOf=st=>[st.assistantId,st.secondaryAssistantId].filter(Boolean);
+const unassigned = (s,student)=>!ownersOf(student).some(id=>!missing(s,id));
+const ownerBadges=(s,st)=>badge(s,st.assistantId)+(st.secondaryAssistantId?'、'+badge(s,st.secondaryAssistantId)+' '+tag('共带','quiet'):'');
+const leadBadges=(s,c)=>badge(s,c?.leadId)+(c?.secondaryLeadId?'、'+badge(s,c.secondaryLeadId):'');
+const importStars=()=>button('stars','导入打星星榜','','file-spreadsheet','');
+const importArchive=()=>button('legacy-setup','从旧档案建班','','folder-input','');
 const mainButton = (action,label,symbol='plus')=>button(action,label,'',symbol,'primary');
 const stamp = time=>time?new Date(time).toLocaleString('zh-CN',{hour12:false}):'';
 const field = (k,label,v,len=60,more='')=>formField(k,label,v,`required maxlength="${len}" ${more}`);
@@ -41,7 +46,7 @@ function home(ctx) {
   const start=!term || (!term.archived && !all.length);
   const action=ctx.canSend&&users.some(u=>u.active)?
     button('message','发消息','','send','')+button('roster','分配学生','','user-plus','primary'):'';
-  const opening=heading('主控台',action,termFull(term))+
+  const opening=heading('主控台',(ctx.canSend?importStars():!term?importArchive():'')+action,termFull(term))+
     stats([['老师账号',users.length,'个','contact-round','staff'],['班级',s.classes.length,'个','school','classes'],
       ['在读学生',all.length,'人','users','roster'],['学情记录',s.recordCount??s.records.length,'条','book-open','students']]);
   if(start) {
@@ -226,7 +231,7 @@ function issueForm(ctx,user,target) {
 
 function editStaff(ctx,u) {
   const active=relevant(ctx.state);
-  const affected=u.role==='lead'?ctx.state.classes.filter(c=>c.leadId===u.id).length:active.filter(s=>s.assistantId===u.id).length;
+  const affected=u.role==='lead'?ctx.state.classes.filter(c=>c.leadId===u.id||c.secondaryLeadId===u.id).length:active.filter(s=>ownersOf(s).includes(u.id)).length;
   const builtIn=ctx.config.accounts?.some(a=>a.username===u.username);
   const d=modal('管理老师账号',`<p class="metadata">${ROLE[u.role]} · ${E(u.username)} ${status(u)}</p>
     ${field('name','姓名',u.name)}
@@ -254,8 +259,16 @@ function classroom(ctx,c) {
   const s=ctx.state,termId=s.term.id;
   modal(c?'编辑班级':'新建班级',field('name','班级名称',c?.name||'',100,'placeholder="例如 高二物理 A 班" autofocus')+
     select('leadId','主讲老师',teacherChoices(s,'lead',c?.leadId),c?.leadId??'')+
+    (s.features?.multiLead?select('secondaryLeadId','共同主讲（可选）',teacherChoices(s,'lead',c?.secondaryLeadId),c?.secondaryLeadId??'')+
+      '<p class="ad-hint">两位主讲都能查看本班学情、布置任务。同一份档案只保存一次。</p>':'')+
     `<p class="ad-hint">${c?'更换主讲后，新主讲可只读查看本班档案，原主讲不再看到本班。':'可以先创建班级，再到老师账号邀请主讲。'}</p>`,
     {submit:c?'保存班级':'创建班级',onSubmit:async values=>{
+      if(s.features?.multiLead){
+        if(values.secondaryLeadId&&(!values.leadId||values.leadId===values.secondaryLeadId))
+          throw new Error('请先选一位主讲，再为共同授课的班级选择另一位老师。');
+        values.secondaryLeadId=values.secondaryLeadId||null;
+        if(c)values.previousSecondaryLeadId=c.secondaryLeadId??null;
+      }
       await ctx.api('/api/classes'+(c?'/'+safeId(c.id):''),{...values,termId},c?'PATCH':'POST');
       await ctx.refresh();toast(c?'班级已更新':'班级已创建');
     }});
@@ -267,9 +280,15 @@ function editStudent(ctx,student) {
     ${field('code','学号',old?.code||'',60,'placeholder="保留前导零"')}</div>
     ${select('classId','班级',classChoices(s),selectedClass,true)}
     ${select('assistantId','负责老师',teacherChoices(s,'assistant',old?.assistantId),old?.assistantId||'')}
+    ${s.features?.multiAssistant?select('secondaryAssistantId','共带老师（可选）',teacherChoices(s,'assistant',old?.secondaryAssistantId),old?.secondaryAssistantId||''):''}
     ${formField('aliases','别名（可选）',old?.aliases?.join('、')||'','placeholder="ClassIn 昵称或其他称呼，用顿号分隔"')}
     <p data-change class="ad-hint" role="status"></p>`,
     {submit:old?'保存分配':'确认新增',onSubmit:async values=>{
+      if(s.features?.multiAssistant){
+        if(values.secondaryAssistantId&&(!values.assistantId||values.assistantId===values.secondaryAssistantId))
+          throw new Error('共带时需选择两位不同的负责老师。');
+        values.secondaryAssistantId=values.secondaryAssistantId||null;
+      }
       const aliases=values.aliases.split(/[、,，;；|]/).map(v=>v.trim()).filter(Boolean);
       await ctx.api('/api/students'+(old?'/'+safeId(old.id):''),{...values,termId,aliases,
         ...(old?{epoch:old.epoch}:{})},old?'PATCH':'POST');
@@ -277,9 +296,9 @@ function editStudent(ctx,student) {
     }});
   function hint(){
     const form=$('form',d).elements;
-    const lead=s.classes.find(c=>c.id===form.classId.value)?.leadId;
-    const changed=old&&(old.classId!==form.classId.value||(old.assistantId||'')!==form.assistantId.value);
-    $('[data-change]',d).textContent='主讲　'+personName(s,lead)+'。'+
+    const c=s.classes.find(c=>c.id===form.classId.value),lead=[c?.leadId,c?.secondaryLeadId].filter(Boolean).map(id=>personName(s,id)).join('、')||'待分配';
+    const changed=old&&(old.classId!==form.classId.value||(old.assistantId||'')!==form.assistantId.value||(old.secondaryAssistantId||'')!==(form.secondaryAssistantId?.value||''));
+    $('[data-change]',d).textContent='主讲　'+lead+'。'+(form.secondaryAssistantId?.value?'两位负责老师共用一份档案，跟课单独确认。':'')+
       (changed?'确认后按新分工同步。原图、讲评和作者都会保留。':'同一学期内学号唯一，同名学生请仔细核对。');
   }
   d.addEventListener('change',hint);hint();
@@ -344,9 +363,11 @@ function transfer(ctx,rows) {
   const sample=rows.slice(0,4).map(st=>st.name+'（'+st.code+'）').join('、');
   modal('批量转交学生',`<p>${E(sample)}${rows.length>4?'等':''}，共 ${rows.length} 人。</p>
     ${select('assistantId','接手老师',[['','选择负责老师'],...teacherChoices(s,'assistant').slice(1)],'',true)}
+    ${rows.some(r=>r.secondaryAssistantId)?'<p class="ad-hint">共带学生保留另一位老师。若接手人已是共带老师，只交换两人的顺序。</p>':''}
     <p class="ad-hint">原图和历史记录随学生转交。若名单已变化，整批暂不调整。</p>`,
     {submit:'确认转交',onSubmit:async ({assistantId})=>{
-      const students=rows.map(({id,epoch})=>({id,epoch}));
+      const students=rows.map(({id,epoch,assistantId:previous,secondaryAssistantId:other})=>({id,epoch,
+        ...(other?{secondaryAssistantId:other===assistantId?previous:other}:{})}));
       await ctx.api('/api/students/transfer',{termId,students,assistantId});
       await ctx.refresh();toast('已更新 '+rows.length+' 位学生的分工');
     }});
@@ -381,38 +402,40 @@ function directory(ctx,page){
     rows=()=>staffList.filter(u=>match(u.name,u.username)&&(!q.role||u.role===q.role)&&
       (!q.status||q.status===(!u.active?'off':u.activated?'on':'pending')));
     format=u=>row(cell(pair(u.name,u.username)),cell(ROLE[u.role],'身份'),
-      cell(u.role==='lead'?s.classes.filter(c=>c.leadId===u.id).length+' 个班级':
-        active.filter(st=>st.assistantId===u.id).length+' 位学生','本期分工'),cell(status(u),'状态'),
+      cell(u.role==='lead'?s.classes.filter(c=>c.leadId===u.id||c.secondaryLeadId===u.id).length+' 个班级':
+        active.filter(st=>ownersOf(st).includes(u.id)).length+' 位学生','本期分工'),cell(status(u),'状态'),
       cell(button('staff','管理',u.id,'settings-2'),'','ad-actions'));
   }else if(ctx.view==='classes'){
     title='班级与主讲';controls=editing?mainButton('class','新建班级'):'';
     filters=filter('主讲','leadId',[['','全部主讲'],['pending','待分配'],...adults.filter(u=>u.role==='lead').map(u=>[u.id,u.name])],q.leadId);
     columns=['班级','主讲','负责老师','学生','操作'];none='本期还没有班级';
-    rows=()=>s.classes.filter(c=>match(c.name,personName(s,c.leadId))&&
-      (!q.leadId||(q.leadId==='pending'?missing(s,c.leadId):q.leadId===c.leadId)));
+    rows=()=>s.classes.filter(c=>match(c.name,personName(s,c.leadId),personName(s,c.secondaryLeadId))&&
+      (!q.leadId||(q.leadId==='pending'?missing(s,c.leadId):q.leadId===c.leadId||q.leadId===c.secondaryLeadId)));
     format=c=>{
       const list=active.filter(st=>st.classId===c.id);
-      const names=new Set(list.filter(st=>!unassigned(s,st)).map(st=>st.assistantId));
-      return row(cell(`<strong>${E(c.name)}</strong>`),cell(badge(s,c.leadId),'主讲'),cell(names.size+' 人','负责老师'),
-        cell(list.length+' 人','学生'),cell(button('roster','名单',c.id)+(editing?button('class','编辑',c.id):''),'','ad-actions'));
+      const names=new Set(list.flatMap(ownersOf).filter(id=>!missing(s,id)));
+      return row(cell(`<strong>${E(c.name)}</strong>`),cell(leadBadges(s,c),'主讲'),cell(names.size+' 人','负责老师'),
+        cell(list.length+' 人','学生'),cell(button('roster','名单',c.id)+(names.size?button('duties','跟课分工',c.id):'')+(editing?button('class','编辑',c.id):''),'','ad-actions'));
     };
   }else{
     title='学生分配';
     controls=editing?(s.classes.length?button('batch','批量加入','','clipboard-list','')+mainButton('student','新增学生','user-plus'):
       nav('classes','先建班级','school','primary')):'';
+    if(!s.term?.archived)controls=(editing?importStars():'')+importArchive()+
+      (editing&&s.features?.institutionalHandoff&&s.classes.length?button('handoff','交接历史记录','','history',''):'')+controls;
     filters=filter('班级','classId',[['','全部班级'],...classChoices(s)],q.classId)+
       filter('负责老师','assistantId',[['','全部负责老师'],...adults.filter(isAdvisor).map(u=>[u.id,advisorLabel(u)])],q.assistantId)+
       filter('学生状态','status',[['','在读学生'],['pending','待分配老师'],['off','已退出']],q.status);
     columns=[...(pick?['<input type="checkbox" aria-label="全选本页" data-all>']:[]),'学生 · 学号','班级','主讲','负责老师','操作'];
     none='本期还没有学生';
     rows=()=>s.students.filter(st=>(q.status==='off'?!st.active:st.active&&(q.status!=='pending'||unassigned(s,st)))&&
-      (!q.classId||st.classId===q.classId)&&(!q.assistantId||st.assistantId===q.assistantId)&&
-      match(st.code,st.name,...st.aliases,className(s,st.classId),personName(s,st.assistantId)));
+      (!q.classId||st.classId===q.classId)&&(!q.assistantId||ownersOf(st).includes(q.assistantId))&&
+      match(st.code,st.name,...st.aliases,className(s,st.classId),...ownersOf(st).map(id=>personName(s,id))));
     format=st=>{
       const c=s.classes.find(c=>c.id===st.classId);
       return row(...(pick?[cell(st.active?`<input type="checkbox" data-pick="${E(st.id)}" aria-label="选择${E(st.name)}" ${selected.has(st.id)?'checked':''}>`:'','','ad-check')]:[]),
         cell(`<button type="button" class="ad-person" data-ad="profile" data-key="${E(st.id)}">${pair(st.name,st.code)}</button>`),
-        cell(E(c?.name),'班级'),cell(badge(s,c?.leadId),'主讲'),cell(badge(s,st.assistantId),'负责老师'),
+        cell(E(c?.name),'班级'),cell(leadBadges(s,c),'主讲'),cell(ownerBadges(s,st),'负责老师'),
         cell(editing?((st.active?button('student','编辑与转交',st.id):'')+button('exit',st.active?'退出':'恢复',st.id,'',st.active?'text danger':'text')):
           (st.active?button('profile','查看',st.id):tag('已退出','quiet')),'','ad-actions'));
     };
@@ -547,6 +570,37 @@ export function renderAdmin(ctx,page) {
         case 'student': return editStudent(ctx,st);
         case 'exit': return toggleStudent(ctx,st);
         case 'batch': return batch(ctx);
+        case 'handoff': {
+          const termId=s.term?.id,adminId=s.me?.id;
+          if(!ctx.canSend||!s.features?.institutionalHandoff)return;
+          el.disabled=true;
+          const {openHandoff}=await import('./handoff.js');
+          if(el.isConnected&&ctx.state.me?.id===adminId&&ctx.state.term?.id===termId)await openHandoff(ctx);
+          return;
+        }
+        case 'legacy-setup': {
+          el.disabled=true;
+          const {openLegacySetup}=await import('./legacy-setup.js');
+          if(el.isConnected&&ctx.state.me?.id===s.me.id)await openLegacySetup(ctx);
+          return;
+        }
+        case 'duties': {
+          el.disabled=true;
+          const {showDuties}=await import('./duties.js');
+          if(el.isConnected&&ctx.state.me?.id===s.me.id)showDuties(ctx,id);
+          return;
+        }
+        case 'stars': {
+          const termId=s.term?.id,adminId=s.me?.id;
+          el.disabled=true;
+          const [{openRoster},{commitRoster}]=await Promise.all([import('./roster-ui.js'),import('./roster-submit.js')]);
+          if(!el.isConnected||!ctx.canSend||ctx.state.me?.id!==adminId||ctx.state.term?.id!==termId)return;
+          const preview={...ctx.state},config=ctx.config;
+          openRoster({...ctx,get config(){return ctx.config;},state:preview,
+            commitRoster:(plan,progress)=>commitRoster(ctx,plan,progress,preview,config),
+            showRosterInvite:issueCard});
+          return;
+        }
         case 'message': return sendMessage(ctx);
         case 'publish': return editLink(ctx,'feishu');
         case 'task': return sendTask(ctx);

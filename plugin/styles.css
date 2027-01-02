@@ -1,6 +1,18 @@
 .workspace-leaf-content:is([data-type="shuangti-sync"],[data-type="shuangti-sync-teacher"])>.view-content{padding:0!important;overflow:hidden;position:relative;display:flex;align-items:stretch;background:#fbfaf6}
 .workspace-leaf-content:is([data-type="shuangti-sync"],[data-type="shuangti-sync-teacher"])>.view-header{display:none!important}
 .st-sync-web{flex:1 1 auto;display:flex;width:100%;height:100%;overflow:hidden;min-height:0;min-width:0;border:none}
+/* Keep a red dot in Obsidian if the OS suppresses taskbar or Dock alerts. */
+.workspace-ribbon .st-sync-attention,.workspace-tab-header.st-sync-attention .workspace-tab-header-inner-icon{position:relative}
+.workspace-ribbon .st-sync-attention::after,.workspace-tab-header.st-sync-attention .workspace-tab-header-inner-icon::after{
+  content:"";position:absolute;top:-2px;right:-3px;pointer-events:none;
+  width:9px;height:9px;border-radius:50%;background:#ea243d;
+  box-shadow:0 0 0 1.5px var(--background-primary,#fff);
+}
+.workspace-ribbon .st-sync-attention::after{top:2px;right:2px}
+@media (prefers-reduced-motion:no-preference){
+  .workspace-ribbon .st-sync-attention::after,.workspace-tab-header.st-sync-attention .workspace-tab-header-inner-icon::after{animation:st-sync-pulse 1.2s ease-in-out 3}
+  @keyframes st-sync-pulse{50%{opacity:.35;transform:scale(.8)}}
+}
 body.st-sync-active .workspace-ribbon:is(.mod-left,.mod-primary),body.st-sync-active .status-bar{display:none!important}
 body.st-sync-active[data-st-sync-theme=linen]{--st-surface:#fbfaf6;--st-side:#f4f1eb;--st-line:#e4dfd5;--st-label:#1a1e27}
 body.st-sync-active[data-st-sync-theme=ocean]{--st-surface:#eff7ff;--st-side:#e7f2ff;--st-line:#d6e5f5;--st-label:#112e49}

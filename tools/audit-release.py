@@ -31,13 +31,23 @@ VENDOR = re.compile(
     r"|fonts/KaTeX_[A-Za-z0-9]+-[A-Za-z]+\.woff2)"
 )
 IMAGE = re.compile(r"manual/images/[a-z][a-z0-9-]*\.png")
+# Exact repository paths after archive_source resolves the plugin prefix.
+# Only the filename rule is waived. Apply every content check below.
+ROSTER_PROGRAM = {
+    "public/admin/roster-model.js", "public/admin/roster-ui.js",
+    "public/admin/roster-submit.js", "public/admin/roster.css",
+}
+ROSTER_TESTS = {
+    "tests/roster-model.test.mjs", "tests/roster-ui.mjs", "tests/roster-submit.test.mjs",
+}
 FORBIDDEN = re.compile(
     r"(?:^|/)(?:\.git|\.obsidian|\.ssh|\.aws|\.vscode|\.idea|node_modules|data|storage|"
     r"uploads?|backups?|exports?|snapshots?|vault|private|logs?|dist|downloads|coverage|"
     r"test-results|学生资料|黑板收集|作业收集)(?:/|$)"
     r"|(?:^|/)(?:\.envrc|\.env(?!\.example$)|\.npmrc|\.netrc|id_rsa|id_ed25519|credentials?|"
-    r"secrets?|settings|workspace(?:-mobile)?|data|sessions?|students?|roster|accounts?|"
+    r"secrets?|settings|workspace(?:-mobile)?|data|sessions?|students?|accounts?|"
     r"users?|snapshot|backup|production|config(?!\.example\.)|contacts?|profiles?|\.cache)(?:$|[.-](?![cm]?js$))"
+    r"|(?:^|/)roster"
     r"|\.local(?:\.|$)|(?:名单|通讯录|花名册|成绩单|学员资料|学生档案|家长群|微信聊天)"
     r"|\.(?:sqlite\w*|db\d*|sql|dump|bak|orig|old|log|session|pid|har|jsonl|ndjson|"
     r"pem|key|crt|cer|pfx|p12|ppk|jks|kdbx|csv|tsv|xls\w*|doc\w*|ppt\w*|pdf|"
@@ -171,7 +181,8 @@ class Audit:
         }
         payload = read() if path in approved else None
         demo_diagram = payload is not None and hashlib.sha256(payload).hexdigest() == approved[path]
-        if not (packaged and path in DEFAULTS) and not demo_diagram and FORBIDDEN.search(path):
+        roster_source = path in ROSTER_PROGRAM or (not packaged and path in ROSTER_TESTS)
+        if not (packaged and path in DEFAULTS) and not demo_diagram and not roster_source and FORBIDDEN.search(path):
             return self.flag(where, "sensitive file or directory")
         if invalid_path(path) or any(inspect_text("", path)):
             return self.flag(where, "unsafe file name")

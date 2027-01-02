@@ -556,6 +556,110 @@ class PreviousVault extends Modal {
 }
 
 const practiceRoles=Object.freeze({leader:'组长',lead:'主讲',assistant:'联席'});
+// Obsidian exposes Electron on the host side only. A pop-out belongs to its
+// own window. Never look up whichever window happens to be in the foreground.
+function optionalAlert(run){
+  try{return run();}catch{/* The window closed or this desktop lacks the API. */}
+}
+function alertWindow(owner){
+  const electron=optionalAlert(()=>owner?.electron??(owner===globalThis.window?require('electron'):owner?.require?.('electron')));
+  const remote=optionalAlert(()=>electron?.remote);
+  const win=optionalAlert(()=>owner?.electronWindow??remote?.getCurrentWindow?.());
+  return {electron,remote,win};
+}
+function taskbarDot(owner,electron,win,reduce,cleanup){
+  if(!win?.setOverlayIcon||!electron?.nativeImage)return;
+  const canvas=owner.document.createElement('canvas');
+  canvas.width=canvas.height=16;
+  const ctx=canvas.getContext('2d');
+  ctx.beginPath();ctx.arc(8,8,7,0,Math.PI*2);
+  ctx.fillStyle='#ea243d';ctx.fill();ctx.strokeStyle='#fff';ctx.lineWidth=1.5;ctx.stroke();
+  const dot=electron.nativeImage.createFromDataURL(canvas.toDataURL('image/png'));
+  if(!dot||dot.isEmpty?.())return;
+  const paint=show=>win.setOverlayIcon(show?dot:null,show?'双提工作台有新任务或消息':'');
+  paint(true);
+  // Windows chooses its own frame colour. Pulse our red overlay briefly,
+  // then leave it still until the user returns. No permanent polling timer.
+  let timer,steps=6;
+  const pulse=()=>{
+    optionalAlert(()=>paint(--steps%2===0));
+    if(steps)timer=setTimeout(pulse,600);
+  };
+  cleanup.push(()=>{clearTimeout(timer);paint(false);});
+  if(!reduce)timer=setTimeout(pulse,600);
+}
+function signalWindow(owner,api,cleanup,host){
+  const {win,remote,electron}=api;
+  const reduce=optionalAlert(()=>owner.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const platform=globalThis.process?.platform;
+  if(platform==='win32')optionalAlert(()=>taskbarDot(owner,electron,win,reduce,cleanup));
+  if(platform==='darwin'){
+    const dock=optionalAlert(()=>remote?.app?.dock);
+    // The Dock is shared. Leave any existing or subsequently changed badge alone.
+    if(!host.clearDockDot&&optionalAlert(()=>dock?.getBadge())==='')optionalAlert(()=>{
+      dock.setBadge('•');
+      host.clearDockDot=()=>{if(dock.getBadge()==='•')dock.setBadge('');};
+    });
+    if(!reduce&&dock?.cancelBounce){
+      const id=optionalAlert(()=>dock.bounce('critical'));
+      if(Number.isInteger(id)&&id>=0){cleanup.push(()=>dock.cancelBounce(id));return;}
+    }
+  }
+  if(!reduce)optionalAlert(()=>{
+    win.flashFrame(true);
+    cleanup.push(()=>win.flashFrame(false));
+  });
+}
+// A single attention request per Obsidian window, even with several teacher
+// tabs. A page may only dismiss its own request. Window focus dismisses all.
+function pageAttention(view,active){
+  if(!active){view.dismissAttention?.();return;}
+  const host=view.host,owner=view.contentEl.ownerDocument.defaultView;
+  if(!owner||host.ended)return;
+  const groups=host.attentionWindows??=new Map();
+  let group=groups.get(owner);
+  if(view.dismissAttention&&!group?.pages.has(view))view.dismissAttention();
+  if(group?.pages.has(view)&&group.signalled)return;
+  const api=alertWindow(owner);
+  const focused=optionalAlert(()=>api.win?.isFocused())??optionalAlert(()=>owner.document.hasFocus());
+  if(focused&&host.app.workspace.activeLeaf===view.leaf){view.dismissAttention?.();return;}
+  if(!group){
+    const pages=new Set(),cleanup=[];
+    const clear=()=>{for(const page of pages)page.dismissAttention?.();};
+    group={pages,cleanup,clear};
+    groups.set(owner,group);
+    for(const name of ['focus','pagehide']){
+      owner.addEventListener(name,clear);
+      cleanup.push(()=>owner.removeEventListener(name,clear));
+    }
+    // The guest webview can receive keyboard focus before the host document.
+    optionalAlert(()=>{
+      if(!api.win?.removeListener)return;
+      api.win.on('focus',clear);
+      cleanup.push(()=>api.win.removeListener('focus',clear));
+    });
+  }
+  group.pages.add(view);
+  host.attentionRibbon?.classList.add('st-sync-attention');
+  view.leaf.tabHeaderEl?.classList.add('st-sync-attention');
+  view.dismissAttention=()=>{
+    view.dismissAttention=null;
+    view.leaf.tabHeaderEl?.classList.remove('st-sync-attention');
+    group.pages.delete(view);
+    if(group.pages.size)return;
+    groups.delete(owner);
+    if(!groups.size)host.attentionRibbon?.classList.remove('st-sync-attention');
+    if(host.clearDockDot&&![...groups.values()].some(g=>g.signalled)){
+      optionalAlert(host.clearDockDot);host.clearDockDot=null;
+    }
+    for(const stop of group.cleanup)optionalAlert(stop);
+  };
+  if(!focused&&!group.signalled){
+    group.signalled=true;
+    optionalAlert(()=>signalWindow(owner,api,group.cleanup,host));
+  }
+}
+
 class WorkPage extends ItemView {
   constructor(leaf,plugin,teacherTab=false){
     super(leaf);this.host=plugin;this.generation=0;
@@ -564,6 +668,12 @@ class WorkPage extends ItemView {
     this.teacherSession='shuangti-'+randomUUID();
   }
   getViewType(){return this.teacherTab?TEACHER_VIEW:ID;}
+  get web(){return this.guest;}
+  set web(next){
+    // The connection screen also replaces this guest directly on reconnect.
+    if(next!==this.guest)this.dismissAttention?.();
+    this.guest=next;
+  }
   getState(){return this.practice?{practice:this.practice}:{};}
   async setState(state){
     const p=this.host,role=state?.practice;
@@ -723,8 +833,14 @@ class WorkPage extends ItemView {
         // Only reveal this exact tab if its current login still accepts the click.
         const accepted=await deliverToPage(web,url.href,'st-notification',key);
         if(accepted&&current()&&trusted(web.getURL())){
+          this.dismissAttention?.();
           await p.app.workspace.revealLeaf(this.leaf);
-          doc.defaultView?.focus();
+          if(!current()||!trusted(web.getURL()))return;
+          const owner=this.contentEl.ownerDocument.defaultView;
+          const {win}=alertWindow(owner);
+          optionalAlert(()=>{if(win?.isMinimized())win.restore();});
+          optionalAlert(()=>win?.focus());
+          owner?.focus();
         }
       };
       for(const event of ['did-navigate','will-navigate','did-redirect-navigation'])web.addEventListener(event,e=>{
@@ -732,7 +848,7 @@ class WorkPage extends ItemView {
         // A fresh guest may report its initial empty document before loading our URL.
         if(!committed&&event==='did-navigate'&&e.url==='about:blank')return;
         if(!trusted(e.url)){e.preventDefault();failed('navigation');return;}
-        if(event==='did-navigate')committed=true;
+        if(event==='did-navigate'){this.dismissAttention?.();committed=true;}
       });
       web.addEventListener('dom-ready',()=>{
         if(!current()||!trusted(web.getURL()))return;
@@ -750,6 +866,11 @@ class WorkPage extends ItemView {
           if(!trusted(web.getURL()))return;
           const cmd=JSON.parse(e.message.slice('shuangti-host:'.length));
           if(!cmd||typeof cmd.action!=='string')return;
+          if(cmd.action==='attention'){
+            if(e.isMainFrame===false||e.sourceId&&new URL(e.sourceId).origin!==origin)return;
+            if(typeof cmd.active==='boolean'&&Object.keys(cmd).length===2)pageAttention(this,cmd.active);
+            return;
+          }
           if(cmd.action==='device-login'){
             if(deviceRequest)void deviceRequest(cmd).catch(()=>{});
             return;
@@ -902,6 +1023,12 @@ module.exports=class Shuangti extends Plugin {
       this.addCommand({id:'teacher-window',name:'打开教师端',callback:()=>this.teacherWindow()});
     }
     this.addCommand({id:'open',name:title,callback:()=>this.show()});
+    if(!this.control)this.addCommand({id:'assistant',name:'打开智能助手',checkCallback:checking=>{
+      const current=this.app.workspace.activeLeaf?.view;
+      if(!current||current.getViewType?.()!==ID||current.teacherTab||this.ended)return false;
+      if(!checking)void this.handle({action:'copilot'}).catch(()=>new Notice('智能助手暂时无法打开，请稍后重试。'));
+      return true;
+    }});
     this.addCommand({id:'updates',name:'软件更新',callback:()=>this.check(true)});
     this.addCommand({id:'upgrade-old-vault',name:'升级旧仓库',callback:()=>this.oldVault()});
     this.addCommand({id:'connect',name:'连接机构',callback:()=>this.address()});
@@ -910,9 +1037,12 @@ module.exports=class Shuangti extends Plugin {
       if(this.joinDialog||this.ended)return;
       this.joinDialog=new JoinInstitution(this,'',true);this.joinDialog.open();
     }});
-    this.addRibbonIcon('book-open-check',title,()=>this.show());
+    this.attentionRibbon=this.addRibbonIcon('book-open-check',title,()=>this.show());
     this.tab=new ConfigTab(this);this.addSettingTab(this.tab);
-    this.registerEvent(this.app.workspace.on('active-leaf-change',()=>this.chrome()));
+    this.registerEvent(this.app.workspace.on('active-leaf-change',leaf=>{
+      if(leaf?.view instanceof WorkPage&&leaf.view.contentEl.ownerDocument.hasFocus?.())leaf.view.dismissAttention?.();
+      this.chrome();
+    }));
     this.registerEvent(this.app.workspace.on('layout-change',()=>this.chrome()));
     this.app.workspace.onLayoutReady(()=>{
       if(this.ended)return;
@@ -1285,7 +1415,9 @@ module.exports=class Shuangti extends Plugin {
           const match=typeof cmd.key==='string'&&/^(in|out|other)\.[0-9a-f-]{36}$/.exec(cmd.key);
           if(cmd.key!==undefined&&!match)break;
           try{
-            const notice=new Notification('双提工作台',{body:cmd.text,tag:match?ID+'-'+match[1]:ID});
+            const options={body:cmd.text,tag:match?ID+'-'+match[1]:ID};
+            if(cmd.silent===true)options.silent=true;
+            const notice=new Notification('双提工作台',options);
             if(match&&openNotice)notice.onclick=event=>{
               event?.preventDefault();
               return openNotice(cmd.key).catch(()=>{});
@@ -1340,6 +1472,7 @@ module.exports=class Shuangti extends Plugin {
     }
   }
   onunload(){
+    for(const group of this.attentionWindows?.values()||[])group.clear();
     this.ended=true;this.firstCode='';this.clearInvitation();this.channel?.shutdown();this.joinDialog?.close();
     this.assistantDialog?.dismiss();
     this.updatesDialog?.close();

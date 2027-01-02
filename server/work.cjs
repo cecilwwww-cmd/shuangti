@@ -1,7 +1,7 @@
 'use strict';
 
 const { id, now, text, date, flag, array, linkUrl, ensure, unchanged, permit, exists, isAssignee } = require('./fields.cjs');
-const { findStudent, shape, people } = require('./scope.cjs');
+const { findStudent, shape, people, assignedTo } = require('./scope.cjs');
 
 function todo(db, me, termId, key, body, remove = false) {
   if (key) {
@@ -68,7 +68,7 @@ function task(db, me, termId, key, body) {
     const student = findStudent(db,me,record?.studentId || studentId,termId);
     if (studentId) ensure(studentId === student.id,'学生与关联记录不匹配');
     studentId = student.id;
-    unchanged(student.active && student.assistantId === toIds[0],'学生归属已调整，请重新选择负责老师');
+    unchanged(student.active && assignedTo(student,toIds[0]),'学生归属已调整，请重新选择负责老师');
   }
   if (me.role === 'admin') {
     for (const target of toIds) {

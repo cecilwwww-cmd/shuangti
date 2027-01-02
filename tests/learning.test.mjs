@@ -5,7 +5,9 @@ import {unpackZip, collectImages, fromDrop, fromInput, imageMime} from '../publi
 import {matchStudent, detectLesson, errorGroups, partsOf, verdictOf, isWrong, statusOf, monday, passSummary,
   assessmentProgress, assessmentRows} from '../public/learning/model.js';
 import {draftOf, createRecord} from '../public/learning/io.js';
-import {richText, answerList} from '../public/learning/ui.js';
+import {richText, answerList, bodyOf} from '../public/learning/ui.js';
+import {weekOf} from '../public/learning/assessment.js';
+import {types,searchRecord} from '../public/learning/model.js';
 import {syllabus,topicLinks,lessonIndex} from '../public/learning/syllabus.js';
 
 const students=[
@@ -139,6 +141,30 @@ test('未作答归错题，原图模糊或缺失不归为未作答，保留原�
   assert.equal(errorGroups([r]).length,1);
   const html=answerList(r,true);
   assert.match(html,/第1问/);assert.match(html,/第2问/);assert.match(html,/>无</);assert.doesNotMatch(html,/第3问|第4问/);
+});
+test('只读记录逐项展示已保存的解题观察、未作答说明、笔记与作业，不展开无关元数据',()=>{
+  const r={type:'note',body:'课堂回顾',extra:{
+    notes:'补记 <img src=x>',note:'课堂回顾',legacySourceId:'来源编号不展示',
+    dimensions:{概念理解:'正确',过程建模:'部分正确',方向符号:'未判',其他:'未知'},
+    parts:[{answer:'方向向上',response:'无',status:'未作答',reason:'学生请假，已通知补做'}]
+  }};
+  const html=bodyOf(r);
+  for(const text of ['概念理解 · 正确','过程建模 · 部分正确','方向符号 · 待验证','学生请假，已通知补做','补记 &lt;img']) {
+    assert.ok(html.includes(text),text);
+  }
+  assert.equal(html.match(/课堂回顾/g).length,1);
+  assert.doesNotMatch(html,/<img|未知|来源编号不展示|<input|<select/);
+  assert.equal(types.note,'教学笔记');assert.equal(types.homework,'课后作业');
+  assert.ok(searchRecord(r,'补记'));
+});
+test('封存期个人档案四周过关仅以本人的最后一周为准，其他学生的记录不改变周次',()=>{
+  const own={type:'assessment',stage:'三关',date:'2026-12-14',studentId:'s'};
+  const other={...own,studentId:'t',date:'2026-12-28'};
+  const ui={state:{term:{archived:true}},params:{},records:[other,own],byStudent:new Map([['s',[own]]])};
+  assert.equal(weekOf(ui,{id:'s'}),own.date);
+  assert.equal(weekOf(ui),other.date);
+  ui.params.week='2026-12-24';
+  assert.equal(weekOf(ui,{id:'s'}),'2026-12-21');
 });
 test('物理讲次和跨年级讲义页码独立定位',()=>{
   assert.equal(lessonIndex({lesson:'第 16 讲'}),16);

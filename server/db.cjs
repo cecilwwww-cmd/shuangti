@@ -39,6 +39,20 @@ CREATE TABLE IF NOT EXISTS classes (
   id TEXT PRIMARY KEY, termId TEXT NOT NULL REFERENCES terms, name TEXT NOT NULL,
   leadId TEXT REFERENCES users, UNIQUE(termId,name), UNIQUE(id,termId)
 ) STRICT;
+-- Keep the original classes row and roster unchanged. Only an explicit
+-- administrator assignment adds the second teacher for that one class.
+CREATE TABLE IF NOT EXISTS class_secondary_leads (
+  classId TEXT PRIMARY KEY, termId TEXT NOT NULL, secondaryLeadId TEXT NOT NULL REFERENCES users,
+  FOREIGN KEY(classId,termId) REFERENCES classes(id,termId)
+) STRICT;
+CREATE TEMP VIEW teaching_classes AS
+  SELECT c.*, s.secondaryLeadId FROM classes c
+  LEFT JOIN class_secondary_leads s ON s.classId=c.id AND s.termId=c.termId;
+-- Use one row per teacher only where matching a teacher ID. Never use this
+-- projection to count students, classes or records.
+CREATE TEMP VIEW class_leads AS
+  SELECT id AS classId,termId,leadId FROM classes WHERE leadId IS NOT NULL
+  UNION ALL SELECT classId,termId,secondaryLeadId FROM class_secondary_leads;
 CREATE TABLE IF NOT EXISTS students (
   id TEXT PRIMARY KEY, termId TEXT NOT NULL REFERENCES terms, code TEXT NOT NULL COLLATE NOCASE,
   name TEXT NOT NULL, aliases TEXT NOT NULL DEFAULT '[]', classId TEXT NOT NULL, assistantId TEXT REFERENCES users,
@@ -46,9 +60,31 @@ CREATE TABLE IF NOT EXISTS students (
   UNIQUE(termId,code), UNIQUE(id,termId), FOREIGN KEY(classId,termId) REFERENCES classes(id,termId)
 ) STRICT;
 CREATE INDEX IF NOT EXISTS roster ON students(termId,assistantId,classId);
+-- A second assistant is authorized for one student, never an entire class.
+CREATE TABLE IF NOT EXISTS student_secondary_assistants (
+  studentId TEXT PRIMARY KEY, termId TEXT NOT NULL, secondaryAssistantId TEXT NOT NULL REFERENCES users,
+  FOREIGN KEY(studentId,termId) REFERENCES students(id,termId)
+) STRICT;
+CREATE INDEX IF NOT EXISTS secondary_roster ON student_secondary_assistants(termId,secondaryAssistantId);
+CREATE TEMP VIEW teaching_students AS
+  SELECT s.*, a.secondaryAssistantId FROM students s
+  LEFT JOIN student_secondary_assistants a ON a.studentId=s.id AND a.termId=s.termId;
+-- Use this relation only for membership tests, never to count class enrolment.
+CREATE TEMP VIEW student_assignees AS
+  SELECT id,termId,classId,assistantId,active FROM students WHERE assistantId IS NOT NULL
+  UNION ALL SELECT s.id,s.termId,s.classId,a.secondaryAssistantId,s.active FROM students s
+    JOIN student_secondary_assistants a ON a.studentId=s.id AND a.termId=s.termId;
+-- A teacher can follow one class and answer questions only in another.
+-- The absence of an explicit duty says nothing about the size of the roster.
+CREATE TABLE IF NOT EXISTS class_duties (
+  termId TEXT NOT NULL, classId TEXT NOT NULL, assistantId TEXT NOT NULL REFERENCES users,
+  kind TEXT NOT NULL CHECK(kind IN ('follow','qa','review')),
+  PRIMARY KEY(termId,classId,assistantId), FOREIGN KEY(classId,termId) REFERENCES classes(id,termId)
+) STRICT;
 CREATE TABLE IF NOT EXISTS files (
   id TEXT PRIMARY KEY, digest TEXT NOT NULL, mime TEXT NOT NULL, data BLOB NOT NULL
 ) STRICT;
+CREATE INDEX IF NOT EXISTS file_digest ON files(digest);
 CREATE TABLE IF NOT EXISTS records (
   id TEXT PRIMARY KEY, termId TEXT NOT NULL, studentId TEXT NOT NULL,
   type TEXT NOT NULL, title TEXT NOT NULL, body TEXT NOT NULL, date TEXT NOT NULL,
@@ -59,6 +95,10 @@ CREATE TABLE IF NOT EXISTS records (
 ) STRICT;
 CREATE INDEX IF NOT EXISTS record_student ON records(termId,studentId,date);
 CREATE INDEX IF NOT EXISTS record_latest ON records(termId,date DESC,createdAt DESC,studentId);
+-- Existing installations may already have duplicate legacy IDs. Keep them
+-- intact and reject an ambiguous import instead of failing the migration.
+CREATE INDEX IF NOT EXISTS legacy_source ON records(json_extract(extra,'$.legacySourceId'))
+  WHERE json_extract(extra,'$.legacySourceId') IS NOT NULL;
 CREATE UNIQUE INDEX IF NOT EXISTS weekly ON records(studentId,date) WHERE type='assessment' AND stage='三关';
 CREATE TABLE IF NOT EXISTS revisions (
   recordId TEXT NOT NULL REFERENCES records, version INTEGER NOT NULL, editorId TEXT NOT NULL REFERENCES users,
@@ -94,6 +134,8 @@ CREATE TABLE IF NOT EXISTS audit (
   targetId TEXT NOT NULL, termId TEXT, detail TEXT NOT NULL, createdAt TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS audits ON audit(termId,version);
+CREATE INDEX IF NOT EXISTS handoff_match ON audit(json_extract(detail,'$.legacySourceId'))
+  WHERE action='record.handoff.match';
 CREATE TABLE IF NOT EXISTS feeds (
   userId TEXT PRIMARY KEY REFERENCES users, version INTEGER NOT NULL
 ) STRICT;

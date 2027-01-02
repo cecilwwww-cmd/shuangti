@@ -60,6 +60,39 @@ test('教师邀请、组长分工、登录与升级说明保留角色边界和�
   assert.doesNotMatch(text,/STC1-|\bST_[A-Z_]+\b|127\.0\.0\.1|localhost|school\.example\.org|node server\//i)
 })
 
+test('导入说明区分名单、排课、共同授课和学生交接', () => {
+  const pages = get('guide.js','ST_GUIDE')
+  const stars = pages.find(p=>p.slug==='stars')
+  const section = id => stars.sections.find(s=>s.id===id).html
+  assert.match(stars.lead,/学生分配 → 导入打星星榜/)
+  assert.match(section('preview'),/学生明细.*默认.*班级汇总.*主联席（排课）/)
+  const staff = section('teachers')
+  assert.match(staff,/v2\.2\.0.*管理员.*确认共同授课.*两位主讲.*全班档案/)
+  assert.match(staff,/旧服务.*一位/)
+  assert.match(staff,/同班.*联席组合.*个人选择优先/)
+  const duties = section('duties')
+  assert.match(duties,/一两名学生.*仅答疑/)
+  assert.match(duties,/v2\.1\.0.*不能保存.*v2\.2\.0.*保存/)
+  const ui=fs.readFileSync(path.resolve(source,'../public/admin/roster-ui.js'),'utf8')
+  for(const label of ['多位主讲','确认共同授课','全部确认共同授课','联席交接','选择接手老师','随本组','指定跟课','指定仅答疑','指定待核对','仅保存分工']) {
+    assert((staff+duties).includes(label) && ui.includes(label),'手册和分配界面须一致 '+label)
+  }
+})
+
+test('旧档案先建名单再导入记录，历史出勤和成绩分别查阅', () => {
+  const pages=get('guide.js','ST_GUIDE')
+  const section=(slug,id)=>pages.find(p=>p.slug===slug).sections.find(s=>s.id===id).html
+  const setup=section('legacy','classroom')
+  assert.match(setup,/从旧档案建班.*选择迁移包文件夹.*manifest\.json.*正式.*在岗组长.*备份并建档/)
+  assert.match(setup,/无主讲.*组长.*教师端.*同一文件夹/)
+  assert.match(section('legacy','folder'),/学生档案 → 导入旧档案 → 选择迁移包文件夹/)
+  assert.match(section('legacy','missing'),/href="#assessment\/attendance"/)
+  const history=section('assessment','attendance')
+  assert.match(history,/期末测评 → 出勤与跟进.*上行.*出勤.*下行.*成绩/)
+  assert.match(history,/未标记.*不算.*未参加/)
+  assert.match(history,new RegExp('原记录.*查看跟进.*学生档案'))
+})
+
 test('离线与在线发行页始终按两类安装包和三种平台构建，发现损坏时停止', t => {
   const temp = fs.mkdtempDisposableSync(path.join(os.tmpdir(),'st-manual-test-'))
   assert.equal(path.resolve(path.dirname(temp.path)),path.resolve(os.tmpdir()))

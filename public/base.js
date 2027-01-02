@@ -1,10 +1,11 @@
+import {teachingClasses,isStudentAssistant} from './class-leads.js';
 export const $ = (s,p=document) => p.querySelector(s);
 export const $$ = (s,p=document) => [...p.querySelectorAll(s)];
 export const E = value => String(value ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 export const ROLE = {assistant:'联席老师',lead:'主讲老师',leader:'组长',admin:'管理员'};
 export const isAdminApp = document.body.dataset.surface === 'admin';
 export const embedded = new URLSearchParams(location.search).get('obsidian') === '1';
-export const VERSION = '2.1.5';
+export const VERSION = '2.2.0';
 export const APP = isAdminApp ? '双提主控台' : '双提工作台';
 export function icon(name,size=18) {
   const id = name.replace(/(^|[-_])([a-z0-9])/g,(_,p,x)=>x.toUpperCase());
@@ -112,6 +113,11 @@ export function connection() {
     }});
   return d;
 }
-export const relevant = (s,cls='')=>s.students.filter(p=>p.active!==false&&(!cls||cls===p.classId));
+export function relevant(s,cls=''){
+  const rooms=s.me?.role==='lead'?new Set(teachingClasses(s).map(c=>c.id)):null;
+  const personal=s.features?.multiAssistant===true&&['assistant','leader'].includes(s.me?.role);
+  return s.students.filter(p=>p.active!==false&&(!cls||cls===p.classId)&&(!rooms||rooms.has(p.classId))&&
+    (!personal||isStudentAssistant(s,p,s.me.id)));
+}
 export const inScope = (s,cls='')=>{const ids=new Set(relevant(s,cls).map(st=>st.id));return s.records.filter(r=>ids.has(r.studentId));};
 export const safeId = v=> encodeURIComponent(String(v));

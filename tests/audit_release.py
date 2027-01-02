@@ -95,6 +95,55 @@ class ReleaseAuditTests(unittest.TestCase):
                 self.audit.check(path, "test", lambda: self.fail("read sensitive file"))
                 self.assertGreater(self.audit.issues, before)
 
+    def test_roster_program_and_tests_still_scan_their_contents(self):
+        program = {"public/admin/roster-model.js", "public/admin/roster-ui.js",
+                   "public/admin/roster-submit.js", "public/admin/roster.css"}
+        tests = {"tests/roster-model.test.mjs", "tests/roster-ui.mjs", "tests/roster-submit.test.mjs"}
+        self.assertEqual(audit.ROSTER_PROGRAM, program)
+        self.assertEqual(audit.ROSTER_TESTS, tests)
+        for path in program | tests:
+            with self.subTest(path=path):
+                before = self.audit.issues
+                self.audit.check(path, "index", lambda: b"/* program */")
+                self.assertEqual(self.audit.issues, before)
+                for payload in (MARKER.encode(), ("学生姓名" + "：样本甲").encode(), b"\x00", b"\xff"):
+                    before = self.audit.issues
+                    self.audit.check(path, "index", lambda: payload)
+                    self.assertGreater(self.audit.issues, before)
+        self.audit.index_paths = program | tests
+        for vault in ("双提教师端", "双提主控台"):
+            before = self.audit.issues
+            self.audit.archive(make_zip([(audit.PLUGIN + path, "/* program */") for path in program], vault), "bundle")
+            self.assertEqual(self.audit.issues, before)
+            for path in program:
+                before = self.audit.issues
+                self.audit.archive(make_zip([(audit.PLUGIN + path, MARKER)], vault), "bundle")
+                self.assertGreater(self.audit.issues, before)
+        self.assertNotIn(MARKER, self.log.getvalue())
+
+    def test_roster_filename_exception_requires_exact_path_and_staged_source(self):
+        for path in (
+            "roster.js", "roster.csv", "roster/notes.md", "private/roster-ui.js",
+            "server/roster-model.js", "public/roster.css", "public/admin/Roster-ui.js",
+            "public/admin/roster-ui.js.bak", "public/admin/roster-test.js", "public/admin/roster_2027.csv",
+            "tests/roster-ui.js", "tests/roster-submit.test.mjs.json", "nested/public/admin/roster-model.js",
+        ):
+            with self.subTest(path=path):
+                before = self.audit.issues
+                self.audit.check(path, "index", lambda: self.fail("read unapproved roster"))
+                self.assertGreater(self.audit.issues, before)
+        for path in ("public/other/roster-ui.js", "public/admin/roster.txt", "public/admin/roster-model.js.csv",
+                     "public/admin/roster-submit.mjs", *audit.ROSTER_TESTS):
+            with self.subTest(path=path):
+                before = self.audit.issues
+                self.audit.archive(make_zip([(audit.PLUGIN + path, "/* not a release file */")]), "bundle")
+                self.assertGreater(self.audit.issues, before)
+        self.audit.index_paths = set()
+        before = self.audit.issues
+        self.audit.archive(make_zip([(audit.PLUGIN + "public/admin/roster-ui.js", "/* unstaged */")]), "bundle")
+        self.assertGreater(self.audit.issues, before)
+        self.assertIn("package file absent from Git index", self.log.getvalue())
+
     def test_third_party_exceptions_are_narrow(self):
         entries = [(audit.COPILOT + name, MARKER) for name in
                    ("source.zip", "main.js", "styles.css", "manifest.json", "LICENSE")]

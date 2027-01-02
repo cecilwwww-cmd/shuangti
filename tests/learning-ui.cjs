@@ -177,7 +177,41 @@ async function main() {
     await tab('boards');await snap('12-small-board');
     await page.setViewportSize(pageSize);
     const assistant=page;
-    page=await login('lead');await nav('students');await student();
+    page=await login('lead');
+    const readOnly=async()=>assert.equal(await at('.ly [data-la="edit"],.ly [data-la="ask"],.ly [data-la="collect"],.ly [data-la="legacy"],.ly [data-la="gates"],.ly [data-la="score"],.ly [data-gate],.ly input[type=file],.ly form').count(),0);
+    await nav('boards');await at('[data-la="open"][data-id="board-A101"]').click();
+    await waitImage('dialog .ly-picture img');
+    assert.match(await at('dialog').innerText(),/方向符号 · 错误/);
+    await at('dialog [data-history] summary').click();await at('dialog [data-history] section').first().waitFor();
+    assert.match(await at('dialog [data-history]').innerText(),/过程建模 · 正确/);
+    await readOnly();await page.keyboard.press('Escape');
+    await nav('qa');await at('[data-recent]').waitFor();
+    assert.match(await at('[data-recent]').innerText(),/企微截图答疑测试/);
+    await readOnly();
+    await nav('assessment');await at('[data-grades] table').waitFor();
+    assert.match(await at('[data-grades] tr').filter({hasText:'A101'}).innerText(),/合格/);
+    await readOnly();
+    await nav('records');await at('[name="type"]').selectOption('note');
+    await at('[name="type"]').selectOption('homework');await readOnly();
+    await nav('students');await student();
+    // 用两次独立登录核对八页档案，排除编辑和发任务按钮，保留原图、原记录和各项文字。
+    const visibleFields=p=>p.locator('[data-tab-body]').evaluate(node=>{
+      const copy=node.cloneNode(true);
+      for(const button of copy.querySelectorAll('[data-la="edit"],[data-la="ask"],[data-la="collect"],[data-la="task"],[data-la="gates"]')) button.remove();
+      return {text:copy.textContent.replace(/\s+/g,''),
+        images:[...copy.querySelectorAll('img')].map(img=>new URL(img.src).pathname),
+        records:[...copy.querySelectorAll('[data-la="open"]')].map(el=>el.dataset.id)};
+    });
+    for(const k of ['overview','boards','errors','qa','topics','family','assessment','records']) {
+      await Promise.all([tab(k),assistant.locator('[data-la="profile-tab"][data-value="'+k+'"]').click()]);
+      assert.deepEqual(await visibleFields(page),await visibleFields(assistant),k);
+      await readOnly();
+      if(k==='overview'){
+        await Promise.all([page,assistant].map(p=>p.locator('[data-la="lens"][data-value="chapters"]').click()));
+        assert.deepEqual(await visibleFields(page),await visibleFields(assistant),'章节');
+      }
+    }
+    await assistant.locator('[data-la="profile-tab"][data-value="boards"]').click();
     await tab('qa');await at('.ly-history').waitFor();
     assert.match(await at('.ly-history').innerText(),/企微截图答疑测试/);
     assert.equal(await at('.ly [data-la="edit"],.ly [data-la="ask"],.ly [data-la="collect"]').count(),0);

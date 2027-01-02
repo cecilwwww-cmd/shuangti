@@ -1,4 +1,5 @@
 import {assessmentPane} from './assessment.js';
+import {studentAssistantIds,isStudentAssistant} from '../class-leads.js';
 import {overview} from './overview.js';
 import {thisEdition,topicLinks} from './syllabus.js';
 import {asList, describes, errorGroups, infoOf, isWrong, lessonOf, qas, searchRecord, shortDate, titleOf, topicsOf, types, unique} from './model.js';
@@ -8,15 +9,25 @@ import {actionForRecord, answerList, avatar, button, chip, dialog, e, empty, hea
 const profileTabs=[['overview','概览'],['boards','小黑板'],['errors','错题归档'],['qa','答疑与打卡'],
   ['topics','知识卡点'],['assessment','期末测评'],['family','家校沟通'],['records','全部记录']];
 
+function assistants(ui,student){
+  const ids=studentAssistantIds(ui.state,student);
+  if(ids.length<2&&ui.me.role!=='lead')return '';
+  const names=ids.map(id=>{
+    const mine=id===ui.me.id;
+    const name=ui.users.get(id)?.name||(mine&&ui.me.name)||'待核对';
+    return name+(mine?'（我）':'');
+  });
+  return names.length===2?'共带 '+names.join('、'):names[0]||'未分配';
+}
 export function studentList(ui) {
   const source=ui.students;
   const classes=Array.from(ui.classes.values()).filter(c=>source.some(s=>s.classId===c.id));
   let group=classes.some(c=>c.id===ui.params.group)?ui.params.group:ui.params.classId||'', limit=ui.params.limit||80;
   const subset=()=>source.filter(s=>(!group||s.classId===group)&&
-    (!ui.params.assistantId || s.assistantId===ui.params.assistantId));
+    (!ui.params.assistantId || isStudentAssistant(ui.state,s,ui.params.assistantId)));
   const person=ui.users.get(ui.params.assistantId);
   const byId=s=>ui.byStudent.get(s.id)||[];
-  ui.page.innerHTML=`${header('学生档案',person?button(ui,'clear-assistant',person.name+' · 清除筛选','x'):'' )}
+  ui.page.innerHTML=`${header('学生档案',(person?button(ui,'clear-assistant',person.name+' · 清除筛选','x'):'')+(ui.writable?button(ui,'legacy','导入旧档案','folder-input'):''))}
     <div data-switch></div>
     <section class="card ly-panel ly-stack">
       <div class="ly-row ly-spread">
@@ -27,7 +38,7 @@ export function studentList(ui) {
     </section>`;
   const find=selector=>ui.page.querySelector(selector);
   function draw() {
-    const roster=source.filter(s=>!ui.params.assistantId||s.assistantId===ui.params.assistantId);
+    const roster=source.filter(s=>!ui.params.assistantId||isStudentAssistant(ui.state,s,ui.params.assistantId));
     const all=subset(), filter=find('[name="recordStatus"]').value;
     const query=find('input[name="search"]').value;
     Object.assign(ui.params,{search:query,group,limit,recordStatus:filter});
@@ -42,17 +53,19 @@ export function studentList(ui) {
         const entries=byId(s),r=entries[0];
         const boards=entries.filter(r=>r.type==='board').length;
         const names=asList(s.aliases).join('、');
+        const team=assistants(ui,s);
         return `<tr data-student="${e(s.id)}">
           <td>${button(ui,'profile',s.name,'','ly-name',{id:s.id})}${s.active===false?chip('已移出'):''}<small>${e([s.code,names].filter(Boolean).join(' · '))}</small></td>
-          <td>${e(ui.classes.get(s.classId)?.name)}</td>
-          ${ui.me.role==='lead'?`<td>${e(ui.users.get(s.assistantId)?.name||'未分配')}</td>`:''}
+          <td>${e(ui.classes.get(s.classId)?.name)}${ui.sharedLeads?.has(s.classId)?`<small>${e(ui.sharedLeads.get(s.classId))}</small>`:''}
+            ${team&&ui.me.role!=='lead'?`<small>${e(team)}</small>`:''}</td>
+          ${ui.me.role==='lead'?`<td>${e(team)}</td>`:''}
           <td>${button(ui,'profile',boards+' 张','','ly-link',{id:s.id,tab:'boards'})}</td>
           <td>${r?`<button type="button" data-la="open" data-id="${e(r.id)}" class="ly-last">
             <small>${shortDate(r.date)}</small><span>${richText(titleOf(r))}</span></button>`:'<small>暂无记录</small>'}</td>
           <td><div class="ly-row">
             ${iconButton(ui,'profile','查看档案','eye',{id:s.id})}
             ${ui.writable?iconButton(ui,'ask','记一次答疑','message-square-plus',{id:s.id}):''}
-            ${ui.allowTasks && s.assistantId?iconButton(ui,'task','叮嘱跟进','send',{sid:s.id}):''}
+            ${ui.canFollow(s)?iconButton(ui,'task','叮嘱跟进','send',{sid:s.id}):''}
           </div></td></tr>`;
       }).join('')}</tbody></table>
       ${limit<matches.length?button(ui,'show-more','加载更多','chevron-down','ly-link'):''}`:
@@ -183,18 +196,19 @@ export function studentProfile(ui) {
   const records=ui.byStudent.get(s.id)||[],boards=records.filter(r=>r.type==='board');
   const groups=errorGroups(records);
   const tab=profileTabs.some(([key])=>key===ui.params.tab)?ui.params.tab:'overview';
-  const assistant=ui.me.role==='lead'?ui.users.get(s.assistantId)?.name:'';
+  const assistant=assistants(ui,s);
   ui.page.innerHTML=`${button(ui,'students','学生档案','arrow-left','ly-link')}
     <div class="ly-row ly-spread ly-profile-head">
       <div class="ly-row">${avatar(s)}<div><h1>${e(s.name)}<span> · ${e(s.code)}</span></h1>
-        <small>${e([ui.classes.get(s.classId)?.name,assistant?'联席 '+assistant:''].filter(Boolean).join(' · '))}</small></div></div>
+        <small>${e([ui.classes.get(s.classId)?.name,ui.sharedLeads?.get(s.classId),assistant&&
+          (studentAssistantIds(ui.state,s).length===2?assistant:'联席 '+assistant)].filter(Boolean).join(' · '))}</small></div></div>
       <div class="ly-row ly-profile-acts">
         <div class="ly-counts">
           ${[[boards.length,'小黑板','boards'],[records.length-boards.length,'教学记录','records'],[groups.length,'错题','errors']].map(([n,label,key])=>
             `<button type="button" data-la="profile" data-tab="${key}" data-id="${e(s.id)}"><b>${n}</b><small>${label}</small></button>`).join('')}
         </div>
         ${ui.writable ? button(ui,'ask','记一次答疑','plus','btn primary',{id:s.id}):
-          ui.allowTasks && s.assistantId ? button(ui,'task','叮嘱跟进','send','btn primary',{sid:s.id}):''}
+          ui.canFollow(s) ? button(ui,'task','叮嘱跟进','send','btn primary',{sid:s.id}):''}
       </div>
     </div>
     ${tabs(ui,'profile-tab',profileTabs,tab,true)}<div data-tab-body></div>`;

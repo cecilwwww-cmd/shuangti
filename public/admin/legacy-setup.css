@@ -1,0 +1,40 @@
+
+.ad-legacy [data-setup-step] {
+  display:grid;
+  grid-template-columns:minmax(0,1fr);
+  gap:16px;
+  line-height:1.65;
+  overflow-wrap:anywhere;
+}
+.ad-legacy .ad-legacy-course,.ad-legacy .ad-legacy-next {
+  display:grid;
+  gap:4px;
+  border-radius:12px;
+  padding:14px 16px;
+  background:var(--soft);
+}
+.ad-legacy .ad-legacy-next {display:block}
+.ad-legacy h3,.ad-legacy .ad-legacy-course strong {font-size:17px}
+.ad-legacy .ad-legacy-classes .ad-hint {margin:4px 0 10px}
+.ad-legacy details {border-top:1px solid var(--rule)}
+.ad-legacy summary {cursor:pointer;color:var(--brand2);padding:10px 0}
+.ad-legacy summary .tag {margin-left:6px}
+.ad-legacy .ad-legacy-person {
+  display:grid;
+  grid-template-columns:minmax(0,.7fr) minmax(0,1.6fr) auto;
+  align-items:center;
+  gap:7px;
+  padding:7px 0;
+}
+.ad-legacy .ad-legacy-person>span:not(.tag) {font-size:13px;color:var(--muted);user-select:text}
+.ad-legacy .ad-legacy-consent {display:flex;gap:8px;cursor:pointer;align-items:flex-start}
+.ad-legacy .ad-legacy-consent input {margin-top:4px}
+.ad-legacy progress {accent-color:var(--brand);width:100%}
+.ad-legacy .error {margin:0;white-space:normal}
+.ad-legacy .error ul {margin:6px 0 0;padding-left:1.25em}
+@media(max-width:510px) {
+  .ad-legacy>form>footer {gap:6px;flex-wrap:wrap}
+  .ad-legacy>form>footer .btn {font-size:13px;padding:8px}
+  .ad-legacy .ad-legacy-person {grid-template-columns:minmax(0,1fr) auto}
+  .ad-legacy .ad-legacy-person>span:not(.tag) {grid-row:2;grid-column:1/-1}
+}

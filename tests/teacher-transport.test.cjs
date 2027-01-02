@@ -125,7 +125,7 @@ test('仅本机提供 UI，配置仅保留正式教师角色、机构码与分�
 test('本机源、路径和角色不符时不转发。拒绝重定向和远端 UI',async t=>{
   const f=await fixture(t);
   await f.start();
-  for(const path of ['/admin/','/adm%69n/','//other','/api/users','/api/backups','/api/../admin/',
+  for(const path of ['/admin/','/admin/index.html','/admin/roster-ui.js','/admin/legacy-setup.js','/adm%69n/','//other','/api/users','/api/backups','/api/../admin/',
     '/api/%61dmin','/api/state?role=admin','/api/events?role=lead&role=admin','/api/events?role=assistant']){
     assert.equal((await f.request(path,{headers:{'x-role':'lead'}})).status,403);
   }

@@ -14,7 +14,7 @@ function json(res, object, status = 200) {
   res.end(JSON.stringify(object));
 }
 
-async function payload(req, limit) {
+async function payload(req, limit, batchLimit) {
   const len = Number(req.headers['content-length'] || 0);
   ensure(len <= limit, '文件太大，请缩小单张图片后重试', 'too_large', 413);
   const chunks = [];
@@ -30,6 +30,9 @@ async function payload(req, limit) {
   let value;
   try { value = JSON.parse(Buffer.concat(chunks).toString('utf8')); } catch {}
   ensure(value && typeof value === 'object' && !Array.isArray(value), '请提交有效的 JSON 对象');
+  if (batchLimit && Array.isArray(value.records)) {
+    ensure(bytes <= batchLimit,'批量交接每次最多 5 MiB，请减少条数或改用单条交接','too_large',413);
+  }
   return value;
 }
 
@@ -78,7 +81,14 @@ function subscriptions(db, lookup) {
 function writeResource(ctx, user, request, data) {
   const { db, demoNames } = ctx;
   const { method, path, query, idem } = request;
-  const matched = /^\/api\/(users|terms|classes|students|records|todos|tasks|messages|links)(?:\/([a-zA-Z0-9_-]{1,60}))?$/.exec(path);
+  if (method === 'POST' && path === '/api/class-duties') {
+    permit(user.role === 'admin');
+    const term = currentTerm(db,data.termId,true);
+    return admin.classDuties(db,user,term.id,data);
+  }
+  const handoff = method === 'POST' && path === '/api/records/handoff';
+  if (handoff) permit(user.role === 'admin');
+  const matched = handoff ? [path,'handoff'] : /^\/api\/(users|terms|classes|students|records|todos|tasks|messages|links)(?:\/([a-zA-Z0-9_-]{1,60}))?$/.exec(path);
   if (method === 'POST' && path === '/api/students/transfer') {
     const term = currentTerm(db,data.termId,true);
     return admin.transfer(db,user,term.id,data);
@@ -96,12 +106,13 @@ function writeResource(ctx, user, request, data) {
   ensure(key ? (method === 'PATCH' || remove) : method === 'POST', '请求方式不支持', 'method', 405);
   if (name === 'users') return admin.account(db,user,key,data,false,demoNames);
   if (name === 'terms') return admin.period(db,user,key,data);
-  const term = currentTerm(db,data.termId || query.get('termId'),true);
+  const term = currentTerm(db,handoff ? data.termId : data.termId || query.get('termId'),true);
   const run = () => {
     switch (name) {
       case 'classes': return admin.classroom(db,user,term.id,key,data);
       case 'students': return admin.student(db,user,term.id,key,data);
       case 'records': return records.save(db,user,term.id,key,data);
+      case 'handoff': return records.handoff(db,user,term,data);
       case 'todos': return work.todo(db,user,term.id,key,data,remove);
       case 'tasks': return work.task(db,user,term.id,key,data);
       case 'messages': return work.message(db,user,term.id,key,data);
@@ -118,6 +129,9 @@ function writeResource(ctx, user, request, data) {
   const prev = db.get('SELECT * FROM requests WHERE userId=? AND key=?',user.id,idem);
   if (prev) {
     unchanged(prev.fingerprint === fingerprint, '同一请求标识不能复用于不同内容');
+    // Revalidate every identity and epoch on a handoff retry. Permanent
+    // source IDs protect against duplicates even after this cache expires.
+    if (handoff) return { ...run(),replayed:true };
     const cached = JSON.parse(prev.result);
     if (cached.record || cached.task?.studentId) {
       const student = findStudent(db,user,(cached.record || cached.task).studentId,term.id);
@@ -130,7 +144,7 @@ function writeResource(ctx, user, request, data) {
   }
   const result = run();
   db.run('INSERT INTO requests VALUES(?,?,?,?,?)',user.id,idem,fingerprint,
-    JSON.stringify(result),Date.now()+86400000);
+    handoff ? '{}' : JSON.stringify(result),Date.now()+86400000);
   return result;
 }
 
@@ -179,7 +193,10 @@ function api({db,secure,accounts,ai}) {
       throw new ApiError(404,'not_found','未找到该接口');
     }
     ensure(['POST','PATCH','DELETE'].includes(method),'不支持这一请求方式','method',405);
-    const data = await payload(req,path === '/api/records' ? 15*1024*1024 : 2*1024*1024);
+    const handoff = path === '/api/records/handoff';
+    if (handoff) permit(method === 'POST' && user.role === 'admin');
+    const data = await payload(req,path === '/api/records' || handoff ? 15*1024*1024 : 2*1024*1024,
+      handoff ? 5*1024*1024 : undefined);
     const authenticated = () => !!credentials.lookup(digest);
     ensure(authenticated(),'登录已过期，请重新登录','session_expired',401);
     if (method === 'POST' && path === '/api/analyze') {

@@ -1,0 +1,59 @@
+/* Dialog is mounted outside .st-admin. Share the admin table's compact layout. */
+dialog.sheet.ad-roster{width:min(570px,94vw)}
+dialog.sheet.ad-roster[data-stage=review]{width:min(830px,96vw)}
+.ad-roster-body{container:admin / inline-size;display:grid;grid-template-columns:minmax(0,1fr);gap:14px}
+.ad-roster-body [tabindex="-1"]:focus{outline:none}
+.ad-roster-drop{display:grid;justify-items:center;gap:6px;padding:24px 14px;border-radius:var(--radius);
+  text-align:center;color:var(--brand);border:1px dashed var(--brand);background:color-mix(in srgb,var(--soft) 38%,transparent)}
+.ad-roster-drop.over,.ad-roster-drop:enabled:hover{background:var(--soft)}
+.ad-roster :is(details,section){min-width:0}
+.ad-roster details{border-top:1px solid var(--rule);padding-top:12px}
+.ad-roster details+details{margin-top:-3px}
+.ad-roster summary{font-weight:600;cursor:pointer;line-height:1.65}
+.ad-roster summary:hover{color:var(--brand)}
+.ad-roster summary+*,.ad-roster section h3+.ad-hint{margin-top:9px}
+.ad-roster .tickline{cursor:pointer;font-size:13px;gap:7px}
+.ad-roster-sheets{display:flex;flex-wrap:wrap;gap:8px 18px;max-height:150px;overflow:auto;padding:4px}
+.ad-roster-sheets+.ad-hint{margin-top:-9px}
+.ad-roster-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,150px),1fr));gap:12px;margin:12px 0}
+.ad-roster-grid .field{font-size:13px;min-width:0;grid-template-columns:minmax(0,1fr)}
+.ad-roster-grid .field+.field{margin:0}
+.ad-roster .field select,.ad-roster .field input,.ad-roster-duty select,.ad-roster .ad-table select{
+  padding:7px 9px;min-height:36px;font-size:13px;border-radius:9px;text-overflow:ellipsis}
+.ad-roster [data-roster-header]{max-width:10em}
+.ad-roster-summary{display:flex;gap:12px 24px;flex-wrap:wrap}
+.ad-roster-summary span{color:var(--muted);font-size:13px}
+.ad-roster-summary strong{font-size:20px;color:var(--ink);padding-left:7px}
+.ad-roster-body [data-roster-notices]:empty,.ad-roster footer:empty{display:none}
+.ad-roster-messages ul{max-height:145px;overflow:auto;padding-left:21px;font-size:13px;line-height:1.75}
+.ad-roster-messages+.ad-roster-messages{margin-top:12px}
+.ad-roster-class{display:grid;gap:6px;padding:12px 0;border-bottom:1px solid var(--rule)}
+.ad-roster-class:last-child{padding-bottom:0;border-bottom:none}
+.ad-roster .ad-roster-class.ad-roster-duty{display:flex;gap:12px}
+.ad-roster-class.ad-roster-duty small{display:block;margin-top:3px}
+.ad-roster .ad-controls{padding:8px 0}
+.ad-roster [data-roster-matches]{margin-left:auto}
+.ad-roster .ad-table small{overflow-wrap:anywhere}
+.ad-roster-duty select{width:min(15em,60%);flex-shrink:0}
+.ad-roster .ad-table{font-size:13px}
+.ad-roster .ad-table th,.ad-roster .ad-table td{padding:8px}
+.ad-roster .ad-table td{max-width:14em}
+.ad-roster .ad-table select{width:min(100%,12em)}
+.ad-roster progress{width:100%;accent-color:var(--brand)}
+.ad-roster [data-roster-back]{margin-right:auto}
+.ad-roster .ad-roster-actions{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px}
+.ad-roster [data-roster-classes] .between{margin:8px 0}
+@container admin (max-width:670px){
+  .ad-roster .ad-table td{max-width:none;padding:4px 0;flex-wrap:wrap}
+  .ad-roster .ad-roster-class.ad-roster-duty{display:grid;grid-template-columns:minmax(0,1fr);gap:7px}
+  .ad-roster .ad-roster-class.ad-roster-duty select{width:100%}
+  .ad-roster .ad-table td:last-child{gap:6px}
+  .ad-roster-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px 12px}
+  .ad-roster-summary strong{font-size:17px}
+}
+@media(max-width:520px){
+  .ad-roster>form>footer{flex-wrap:wrap;gap:6px;padding:12px 15px}
+  .ad-roster [data-roster-check]{order:-1;flex-basis:100%;margin-bottom:6px}
+  .ad-roster .btn{padding:7px 11px}
+  .ad-roster .btn.text{padding:5px}
+}

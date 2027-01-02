@@ -1,4 +1,5 @@
 import {asDataURL} from './files.js';
+import {isStudentAssistant} from '../class-leads.js';
 import {asList, statusOf} from './model.js';
 
 export function newKey() {
@@ -6,7 +7,11 @@ export function newKey() {
 }
 function requireEditable(ui, student) {
   if (ui.signal.aborted) throw new Error('已停止本次操作');
-  if (!ui.writable || !student || !student.active || student.assistantId !== ui.me.id) {
+  // A photo may finish loading after a live handover. Check the latest
+  // assignment and the original epoch before sending the student's data.
+  const current=ui.state?.students?ui.state.students.find(s=>s.id===student?.id):student;
+  if (!ui.writable || !student?.active || !current?.active || current.epoch!==student.epoch ||
+      !isStudentAssistant(ui.state,student,ui.me.id) || !isStudentAssistant(ui.state,current,ui.me.id)) {
     throw new Error('学生不在当前可编辑的名单中，请刷新档案。');
   }
 }

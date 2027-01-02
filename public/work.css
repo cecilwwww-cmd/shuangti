@@ -88,6 +88,24 @@
 .class-jump span{display:flex;align-items:center;gap:8px}
 .class-jump span+span{color:var(--brand);white-space:nowrap}
 .class-jump:hover{background:var(--soft)}
+.duty-line{display:flex;align-items:center;gap:4px 8px;min-width:0;flex-wrap:wrap}
+.duty-line>small{font-weight:500}
+.class-jump>span:first-child{min-width:0;flex:1}
+.class-duty{
+  display:inline-flex;align-items:center;flex:none;white-space:nowrap;line-height:1.55;
+  padding:1px 7px;border-radius:7px;font-size:12px;font-weight:500;
+  color:var(--brand2);background:var(--soft);border:1px solid transparent
+}
+.class-duty[data-duty=follow]{color:var(--green);background:var(--green-bg,#dff5ec)}
+.class-duty[data-duty=review]{color:var(--amber,#87480b);background:var(--amber-bg,#fff0d2)}
+.class-duty[data-duty-source=suggested]{background:transparent;border:1px dashed color-mix(in srgb,currentColor 48%,transparent)}
+.co-teacher{color:var(--brand2);font-size:12px}
+.as-members .co-teacher{display:block}
+.as-who.duty-owners{min-width:0;display:grid;gap:4px}
+.student-buttons [data-profile]{flex-wrap:wrap;justify-content:flex-start}
+.as-checklist [data-as-after]{min-width:0;max-width:54%}
+.as-checklist [data-as-after] small{color:var(--muted)}
+@media(max-width:610px){.as-who .duty-line{justify-content:flex-end}}
 .issue{gap:12px;padding:15px 0}.issue .number{color:var(--brand);white-space:nowrap;font-weight:600}
 .insight-grid{display:grid;grid-template-columns:1fr 1.38fr;gap:17px;align-items:start}
 .insight-grid .issue[aria-pressed=true]{color:var(--brand)}

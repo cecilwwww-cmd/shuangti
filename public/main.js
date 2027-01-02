@@ -91,6 +91,7 @@ function finish(){
   if(typeof cleanup==='function')cleanup();cleanup=undefined;listener?.abort();listener=null;
 }
 function stop(){
+  ctx.settings.alerts?.dispose();
   clearQueuedMessages(ctx);
   active=false;serial++;route++;busyRoute=0;inflight=null;source?.close();source=null;clearInterval(clock);clearTimeout(pollTimer);
   clearTimeout(reconnectTimer);clearTimeout(hintTimer);
@@ -167,6 +168,7 @@ function render(){
     page.innerHTML=`<section class="vacant"><strong>暂时无法打开这一页</strong><button class="btn" data-nav="home">返回工作台</button></section>`;
   }
   paintNetwork();$('#scroll').scrollTop=prev;pending=false;
+  ctx.settings.alerts?.viewed();
 }
 async function go(view,params={}){
   if(!active)return;
@@ -211,21 +213,37 @@ function desktopNotice(kind,text,view,params={}){
     const key=kind+'.'+crypto.randomUUID();
     const notices=ctx.settings.notices??=new Map();
     notices.set(kind,{key,view,params,me:ctx.state.me.id,term:ctx.state.term?.id});
-    if(!hostCommand('notify',{text,key})&&window.Notification?.permission==='granted'){
-      const notice=new Notification(APP,{body:text,tag:'shuangti-'+kind});
+    // The teacher workbench makes a single sound for a batch. Keep the
+    // optional operating-system banners from making a second sound.
+    const options=isAdminApp?{}:{silent:true};
+    if(!hostCommand('notify',{text,key,...options})&&window.Notification?.permission==='granted'){
+      const notice=new Notification(APP,{body:text,tag:'shuangti-'+kind,...options});
       notice.onclick=event=>{event?.preventDefault();openNotice(key);};
     }
   }catch{/* Desktop reminders are optional. Keep the in-app alert and sync. */}
 }
+// A temporarily hidden task can reappear when a student is reassigned.
+// Remember only IDs, for this authenticated page and course, never content.
+function arrivals(kind,rows,mine){
+  const known=ctx.settings.knownItems??={};
+  const seen=known[kind]??=new Set(ctx.state[kind].map(row=>row.id));
+  const fresh=[];
+  for(const row of rows){
+    if(seen.has(row.id))continue;
+    seen.add(row.id);
+    if(row.toId===mine&&row.fromId!==mine&&!row.read&&!row.done)fresh.push(row.id);
+  }
+  return fresh;
+}
 function notify(state){
   const mine=state.me.id;
-  const oldMessages=new Set(ctx.state.messages.map(m=>m.id));
-  const count=state.messages.filter(m=>m.toId===mine&&!m.read&&!oldMessages.has(m.id)).length;
+  const messages=arrivals('messages',state.messages,mine);
+  const assignedTasks=arrivals('tasks',state.tasks,mine);
+  const count=messages.length,tasks=assignedTasks.length;
   const oldTasks=new Map(ctx.state.tasks.map(t=>[t.id,t]));
-  const tasks=state.tasks.filter(t=>t.toId===mine&&!t.done&&!oldTasks.has(t.id)).length;
   const replies=state.tasks.filter(t=>{
     const old=oldTasks.get(t.id);
-    return t.fromId===mine&&old&&((t.done&&!old.done)||t.feedback!==old.feedback);
+    return t.fromId===mine&&t.toId!==mine&&old&&((t.done&&!old.done)||t.feedback!==old.feedback);
   }).length;
   const previousIds=new Set(ctx.state.students.map(p=>p.id));
   const assigned=state.students.filter(s=>s.active!==false&&!previousIds.has(s.id)).length;
@@ -235,6 +253,7 @@ function notify(state){
   const incoming=tasks?`${tasks} 项新任务`:'',outgoing=replies?`${replies} 项任务有反馈`:'';
   const desc=[incoming,outgoing,other].filter(Boolean).join('，');
   if(!desc)return;
+  if(tasks||count)ctx.settings.alerts?.receive(assignedTasks,messages);
   toast(desc);
   if(stored.get('notify.'+mine)==='yes'){
     desktopNotice('other',other,count?'messages':pupils?'students':'links');
@@ -266,6 +285,7 @@ function reviseRoster(affected) {
     // behind the modal until it closes, including any stacked record panels.
     for(const panel of $$('dialog.ly-dialog[open]'))if(panel!==editor)panel.close();
     $('.ly-page')?.replaceChildren();
+    showMessageCount(ctx);
     if(!editor.dataset.rebuild){
       editor.dataset.rebuild='yes';
       editor.addEventListener('close',()=>{if(active&&editor.dataset.rebuild==='yes')render();},{once:true});
@@ -320,15 +340,18 @@ async function loadState(id,mode='manual',target=ctx.view,intent=route){
   }
   const reset=active&&(!same||(!ctx.state.term?.archived&&state.term?.archived));
   // A refresh after saving can reach the same revision before the event stream.
-  if(active&&!reset&&mode!=='switch'&&ctx.state.version!==state.version)notify(state);
+  if(active&&!reset&&mode!=='switch'&&ctx.state.version!==state.version&&state.term&&!state.term.archived)notify(state);
   const affected=new Set();
   if(active&&!reset&&ctx.role!=='admin'){
     const epochs=new Map(state.students.map(s=>[s.id,s.epoch]));
     for(const old of ctx.state.students)if(epochs.get(old.id)!==old.epoch)affected.add(old.id);
   }
   if(ctx.classId&&!state.classes.some(c=>c.id===ctx.classId))ctx.classId='';
+  // Older institution servers omit unsupported fields after an update or rollback.
+  for(const key of ['classDuties','features','assignment'])if(!(key in state))delete ctx.state[key];
   Object.assign(ctx.state,state);
   if(reset){
+    ctx.settings.alerts?.dispose();
     if(hasQueuedMessages(ctx))toast('课程已变化，已停止补发。请核对原课程的「已发送」。');
     clearQueuedMessages(ctx);ctx.settings={};
   }
@@ -344,6 +367,7 @@ async function refresh(redraw=true){
   if(!active)return;
   const changed=await loadState(ctx.state.term?.id);
   if(changed&&redraw)render();
+  else if(changed)showMessageCount(ctx);
   return changed&&ctx.live?ctx.state:null;
 }
 // Keep the earliest requested refresh. A burst of heartbeats must not keep

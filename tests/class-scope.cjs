@@ -69,6 +69,103 @@ function fixture(role='lead',classId='A'){
 }
 const ids=(ctx,role)=>teachingScope(ctx,role).people.map(u=>u.id);
 
+function coTaught(primary){
+  const ctx=fixture(),s=ctx.state;
+  s.features={multiLead:true};
+  Object.assign(s.classes[0],{leadId:primary?'me':'other',secondaryLeadId:primary?'other':'me'});
+  Object.assign(s.classes[1],{leadId:'other'});
+  s.users.push({id:'group',name:'值班组长',role:'leader'});
+  return ctx;
+}
+for(const primary of [true,false])test((primary?'第一位':'第二位')+'主讲可向本班联席及组长派任务、发消息，无同班主讲和他班联席',async()=>{
+  const ctx=coTaught(primary);
+  for(const cls of ['A','']){
+    ctx.classId=cls;
+    assert.deepEqual(ids(ctx),['shared','a','group']);
+    assert.deepEqual(ids(ctx,'assistant'),['shared','a','group']);
+  }
+  ctx.classId='B';assert.deepEqual(ids(ctx),[]);
+  ctx.classId='A';sendTask(ctx);
+  assert.match(current.elements.studentId.innerHTML,/value="a2"/);
+  assert.doesNotMatch(current.elements.studentId.innerHTML,/value="b2"/);
+  current.elements.studentId.value='a2';await current.submit();
+  assert.equal(ctx.sent[0].body.toId,'shared');
+  sendMessage(ctx);
+  current.groups.find(g=>g.dataset.setGroup==='all').onclick();
+  await current.submit();
+  assert.deepEqual(ctx.sent[1].body.toIds,['shared','a','group']);
+});
+test('共同主讲被调离后，全部班级下已打开的关联任务也须重新核对',async()=>{
+  const ctx=coTaught(false);
+  ctx.classId='';
+  sendTask(ctx,ctx.state.students[2]);
+  current.elements.studentId.value='a1';
+  ctx.state.classes[0].secondaryLeadId=null;
+  await assert.rejects(current.submit(),/分工已更新/);
+  assert.equal(ctx.sent.length,0);
+});
+
+function coAssigned(){
+  const ctx=coTaught(false);
+  ctx.state.features.multiAssistant=true;
+  const person=ctx.state.students.find(s=>s.id==='a1');
+  Object.assign(person,{secondaryAssistantId:'b',epoch:3});
+  const record={id:'record-1',studentId:person.id,title:'第六题'};
+  ctx.state.records=[record];
+  return {ctx,person,record};
+}
+test('共带学生的原题固定学生，只列两位在岗负责人，主讲明确选择一人后才能发送',async()=>{
+  const {ctx,person,record}=coAssigned();
+  sendTask(ctx,person,record);
+  const form=current,{toId,studentId}=form.elements;
+  assert.equal(toId.disabled,false);
+  assert.equal(studentId.disabled,true);
+  assert.match(form.html,/两位老师共带/);
+  assert.match(form.html,/value="a"/);
+  assert.match(form.html,/value="b"/);
+  assert.doesNotMatch(form.html,/value="(?:shared|group|other)"|data-multiple/);
+  assert.match(studentId.innerHTML,/value="a1"/);
+  assert.doesNotMatch(studentId.innerHTML,/不关联学生|value="b1"/);
+  await assert.rejects(form.submit(),/请选择一位接收老师/);
+  toId.value='group';await assert.rejects(form.submit(),/分工已更新/);
+  assert.equal(ctx.sent.length,0);
+  toId.value='b';toId.onchange();studentId.value='b1';
+  await form.submit();
+  const {body}=ctx.sent[0];
+  assert.equal(body.toId,'b');assert.equal(body.toIds,undefined);
+  assert.equal(body.studentId,'a1');assert.equal(body.recordId,'record-1');
+});
+test('主讲可向仅共带本班的另一位联席群发，普通任务只允许关联负责学生',async()=>{
+  const {ctx,person}=coAssigned();
+  assert.deepEqual(ids(ctx),['b','shared','a','group']);
+  sendMessage(ctx);
+  current.groups.find(g=>g.dataset.setGroup==='assistant').onclick();
+  await current.submit();
+  assert.deepEqual(ctx.sent[0].body.toIds,['b','shared','a']);
+  sendTask(ctx,null,null,'b');
+  assert.match(current.elements.studentId.innerHTML,/value="a1"/);
+  assert.doesNotMatch(current.elements.studentId.innerHTML,/value="b1"/);
+  current.elements.studentId.value=person.id;
+  await current.submit();
+  assert.equal(ctx.sent[1].body.toId,'b');
+  assert.equal(ctx.sent[1].body.studentId,person.id);
+  delete ctx.state.features.multiAssistant;
+  assert.deepEqual(ids(ctx),['shared','a','group']);
+});
+test('主负责老师停用后仅显示共带老师，转交或撤销联系权限立即阻止关联任务',async()=>{
+  const {ctx,person,record}=coAssigned();
+  ctx.state.users.find(u=>u.id==='a').active=false;
+  sendTask(ctx,person,record);
+  assert.equal(current.elements.toId.value,'b');
+  assert.equal(current.elements.toId.disabled,true);
+  ctx.state.users.find(u=>u.id==='b').canContact=false;
+  await assert.rejects(current.submit(),/分工已更新/);
+  ctx.state.users.find(u=>u.id==='b').canContact=true;
+  person.secondaryAssistantId=null;
+  await assert.rejects(current.submit(),/分工已更新/);
+  assert.equal(ctx.sent.length,0);
+});
+
 test('同班联席去重，排除已退出、停用和不可联系的分工',()=>{
   const ctx=fixture();
   ctx.state.students.push({...ctx.state.students[2],id:'a5'});

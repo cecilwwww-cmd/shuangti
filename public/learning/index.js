@@ -1,3 +1,5 @@
+import {openLegacyImport} from './legacy.js';
+import {teachingClasses,sharedLeadLabels,studentAssistantIds,isStudentAssistant} from '../class-leads.js';
 import {newestFirst} from './model.js';
 import {studentList, studentProfile} from './student.js';
 import {boardPage} from './collect.js';
@@ -10,10 +12,16 @@ const indexOf=list=>new Map(list.map(row=>[row.id,row]));
 
 function reindex(ui) {
   const {state}=ui;
-  ui.classes=indexOf(state.classes);
+  const rooms=teachingClasses(state);
+  ui.classes=indexOf(rooms);
+  ui.sharedLeads=sharedLeadLabels(state,rooms);
   ui.users=indexOf(state.users);
+  ui.canFollow=student=>ui.allowTasks&&studentAssistantIds(state,student).some(id=>{
+    const u=ui.users.get(id);
+    return u&&['assistant','leader'].includes(u.role)&&u.active!==false&&u.canContact!==false;
+  });
   ui.allStudents=state.students.filter(s=>(ui.me.role==='admin' || s.active!==false) && ui.classes.has(s.classId) &&
-    (!['assistant','leader'].includes(ui.me.role) || s.assistantId===ui.me.id));
+    (!['assistant','leader'].includes(ui.me.role) || isStudentAssistant(state,s,ui.me.id)));
   ui.students=ui.allStudents.filter(s=>!ui.classId || s.classId===ui.classId);
   ui.roster=indexOf(ui.students);
   ui.records=state.records.filter(r=>ui.roster.has(r.studentId)).sort(newestFirst);
@@ -33,6 +41,7 @@ function dispatch(ui,event) {
     case 'students':ui.go('students');break;
     case 'profile':if(s) ui.go('student',{id,tab:tab||'overview'});break;
     case 'ask':if(ui.writable) ui.go('qa',{studentId:id,ref,type});break;
+    case 'legacy':if(ui.writable)openLegacyImport(ui);break;
     case 'collect':if(ui.writable)ui.go('boards',{studentId:id});break;
     case 'photo':if (r)showPhoto(ui,r);break;
     case 'open':
@@ -41,7 +50,7 @@ function dispatch(ui,event) {
       break;
     case 'gates':if (ui.writable && s) {dismiss();editGates(ui,s,week);}break;
     case 'edit':if(ui.writable && r) {dismiss();editRecord(ui,r);}break;
-    case 'task':if(ui.allowTasks && s) {dismiss();ui.notifyTask(s,r);}break;
+    case 'task':if(s && ui.canFollow(s) && (!r||r.studentId===s.id)) {dismiss();ui.notifyTask(s,r);}break;
   }
 }
 

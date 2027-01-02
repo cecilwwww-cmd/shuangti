@@ -1,0 +1,44 @@
+
+.ad-handoff [data-handoff-view],.ad-ho-preview {
+  display:grid;
+  min-width:0;
+  grid-template-columns:minmax(0,1fr);
+  gap:15px;
+  line-height:1.75;
+  overflow-wrap:anywhere;
+}
+.ad-handoff .ad-ho-target {
+  display:grid;
+  gap:4px;
+  padding:15px 17px;
+  border-radius:12px;
+  background:var(--soft);
+}
+.ad-handoff h3,.ad-handoff .ad-ho-target strong {font-size:17px}
+.ad-handoff .ad-ho-counts {display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.ad-handoff .ad-ho-counts strong {margin-right:6px}
+.ad-handoff .ad-ho-groups details {border-top:1px solid var(--rule)}
+.ad-handoff .ad-ho-groups summary {padding:12px 0;cursor:pointer}
+.ad-handoff .ad-ho-groups summary::marker {color:var(--brand)}
+.ad-handoff .ad-ho-groups summary .ad-ho-counts {padding-top:4px}
+.ad-handoff .ad-ho-receiver,.ad-handoff .ad-ho-item small {display:block}
+.ad-handoff .ad-ho-receiver {font-size:14px;color:var(--brand2)}
+.ad-handoff .ad-ho-item {
+  display:grid;
+  grid-template-columns:max-content minmax(0,1fr) max-content;
+  align-items:center;
+  gap:9px;
+  border-bottom:1px solid var(--rule);
+  padding:8px 0;
+  font-size:14px;
+}
+.ad-handoff .ad-ho-item:last-child {border-bottom:none}
+.ad-handoff .tickline {display:flex;gap:8px;align-items:flex-start;cursor:pointer}
+.ad-handoff .tickline input {margin-top:5px}
+.ad-handoff .ad-hint,.ad-handoff .error {margin:0}
+.ad-handoff progress {width:100%;accent-color:var(--brand)}
+.ad-ho-preview img {max-width:100%;max-height:48vh;object-fit:contain;justify-self:center}
+@media(max-width:510px) {
+  .ad-handoff>form>footer {gap:6px;flex-wrap:wrap}
+  .ad-handoff>form>footer .btn {padding:8px;font-size:13px}
+}

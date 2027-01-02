@@ -1,0 +1,54 @@
+
+.ly-legacy .legacy-dest,
+.ly-legacy .legacy-help,
+.ly-legacy .legacy-pick,
+.ly-legacy .legacy-summary,
+.ly-legacy .legacy-meter {
+  display:grid;
+  min-width:0;
+  justify-items:start;
+  padding:15px 18px;
+  gap:6px;
+  border-radius:14px;
+  background:var(--ly-tint);
+}
+.ly-legacy .legacy-dest {border-left:4px solid var(--ly-accent);gap:2px}
+.ly-legacy .legacy-dest strong,.ly-legacy .legacy-summary strong {font-size:17px}
+.ly-legacy .legacy-help {background:var(--ly-wash);border:1px solid var(--ly-light)}
+.ly-legacy .legacy-help button {margin-top:5px}
+.ly-legacy .legacy-pick {
+  justify-items:center;
+  align-content:center;
+  text-align:center;
+  background:var(--ly-paper);
+  border:1px dashed var(--ly-accent);
+  padding:clamp(20px,5vw,50px) 18px;
+  gap:14px;
+}
+.ly-legacy .legacy-pick p {max-width:31em}
+.ly-legacy .legacy-meter progress {accent-color:var(--ly-accent);width:100%}
+.ly-legacy .legacy-meter {grid-template-columns:minmax(0,1fr)}
+.ly-legacy .legacy-records,.ly-legacy .legacy-rows {display:grid;min-width:0;grid-template-columns:minmax(0,1fr)}
+.ly-legacy .legacy-records article,.ly-legacy .legacy-row {
+  border-top:1px solid var(--ly-light);
+  padding:13px 0;
+  min-width:0;
+}
+.ly-legacy .legacy-row {
+  display:grid;
+  align-items:center;
+  grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) max-content;
+  gap:9px 18px;
+}
+.ly-legacy .legacy-row .ly-row {margin-top:5px;gap:5px}
+.ly-legacy .legacy-row select {width:100%;max-width:100%}
+.ly-legacy .legacy-row small,.ly-legacy .legacy-records small {display:block;margin-top:4px}
+.ly-legacy .legacy-records img {display:block;max-width:100%;max-height:50vh;object-fit:contain;margin:10px auto}
+.ly-legacy .legacy-records p {white-space:pre-wrap;margin-top:5px}
+.ly-legacy .legacy-confirm {display:flex;align-items:flex-start;gap:9px;cursor:pointer;font-weight:600}
+.ly-legacy .legacy-confirm input[type=checkbox] {flex-shrink:0;margin-top:4px}
+@media(max-width:620px) {
+  .ly-legacy .legacy-row {grid-template-columns:minmax(0,1fr) max-content}
+  .ly-legacy .legacy-row>div:nth-child(2) {grid-column:1/-1;grid-row:2}
+  .ly-legacy .ly-modal-foot .btn {padding-inline:10px;font-size:13px}
+}

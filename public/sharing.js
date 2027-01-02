@@ -1,5 +1,6 @@
 import {$,$$,E,ROLE,icon,empty,tag,btn,ibtn,modal,ask,option,when,safeId,contacts,avatar,formField,pickLabel,day,dateShort,toast,visit,relevant,personName,studentName,className} from './base.js';
 import {lessonOf,questionOf} from './learning/model.js';
+import {teachingClasses,studentAssistantIds,isStudentAssistant} from './class-leads.js';
 function request(ctx,type){
   const termId=ctx.state.term.id,key=crypto.randomUUID();
   return async (data,id='')=>{
@@ -11,13 +12,17 @@ export function tabs(items,active,attr='data-tab'){
   return `<div class="switches">${items.map(([id,title,count])=>`<button type="button" ${attr}="${E(id)}" aria-pressed="${id===active}">${E(title)}${count==null?'':`<span>${count}</span>`}</button>`).join('')}</div>`;
 }
 // 一名联席可以兼带多个班。接收人和可关联学生都从当前班的在读名单计算。
+const sharedRoster=ctx=>ctx.role==='lead'&&(ctx.state.features?.multiLead===true||ctx.state.features?.multiAssistant===true);
 export function teachingScope(ctx,role=''){
   const classId=ctx.role==='lead'?(ctx.classId||''):'';
   const students=relevant(ctx.state,classId);
+  const multi=sharedRoster(ctx);
+  if(multi&&classId&&!teachingClasses(ctx.state).some(c=>c.id===classId))return {classId,students:[],people:[]};
   const people=role==='assistant'?contacts(ctx.state).filter(u=>u.role==='assistant'||u.role==='leader')
     .sort((a,b)=>Number(a.role==='leader')-Number(b.role==='leader')):contacts(ctx.state,role);
-  if(!classId)return {classId,students,people};
-  const ids=new Set(students.map(p=>p.assistantId));
+  // A second lead is displayed on the roster, never added as a recipient.
+  if(!classId&&!multi)return {classId,students,people};
+  const ids=new Set(students.flatMap(p=>studentAssistantIds(ctx.state,p)));
   return {classId,students,people:people.filter(u=>u.role==='leader'||u.role==='assistant'&&ids.has(u.id))};
 }
 function scopeHint(ctx,classId,task=false){
@@ -25,11 +30,11 @@ function scopeHint(ctx,classId,task=false){
   return `<p class="hint">可以选择组长和「${E(className(ctx.state,classId))}」的联席${task?'和学生':''}。跨班发送请先在顶部选择「全部班级」。</p>`;
 }
 function checkScope(ctx,originalClass,toIds,studentId=''){
-  if(!originalClass)return;
+  if(!originalClass&&!sharedRoster(ctx)&&!(ctx.role==='lead'&&studentId))return;
   const {classId,people,students}=teachingScope(ctx);
   const allowed=new Set(people.map(u=>u.id));
   if(originalClass!==classId||toIds.some(id=>!allowed.has(id))||
-    (studentId&&!students.some(p=>p.id===studentId&&p.assistantId===toIds[0]))){
+    (studentId&&!students.some(p=>p.id===studentId&&isStudentAssistant(ctx.state,p,toIds[0])))){
     throw new Error('班级或联席分工已更新，请保留内容并重新核对接收人和学生。');
   }
 }
@@ -44,26 +49,34 @@ function recipientInfo(people,showLogin=false){
 }
 export function sendTask(ctx,student,record,who='') {
   if(!ctx.canSend||ctx.role==='assistant')return;
-  const s=ctx.state,{classId,students,people}=teachingScope(ctx,ctx.role==='leader'?'':'assistant'),send=request(ctx,'tasks');
+  const s=ctx.state,{classId,students,people:available}=teachingScope(ctx,ctx.role==='leader'?'':'assistant'),send=request(ctx,'tasks');
   const leader=ctx.role==='leader';
   if(leader&&(student||record))return toast('请从「发任务」分配普通任务，学生原题由对应主讲发给负责老师。');
+  const currentStudent=student&&students.find(p=>p.id===student.id);
+  const epoch=student?.epoch;
+  if(student&&(!currentStudent||currentStudent.epoch!==epoch||currentStudent.classId!==student.classId||
+       currentStudent.assistantId!==student.assistantId||currentStudent.secondaryAssistantId!==student.secondaryAssistantId)||
+    record&&(!student||record.studentId!==student.id)){
+    return toast('这名学生的班级或联席已变更，请重新核对分工。');
+  }
+  // A student or an original record must go to exactly one current teacher.
+  // Keep the student fixed and let the lead choose between both assignees.
+  const people=student?available.filter(u=>isStudentAssistant(s,currentStudent,u.id)):available;
+  const choose=!!student&&people.length>1;
   const multiple=!student&&!record&&ctx.config?.roles?.includes('leader')&&people.length>1;
   if(!people.length&&ctx.role==='leader')return toast('请先在主控台邀请老师并开设班级。');
   if(classId&&!people.length)return toast('当前班级还没有可联系的联席，请先核对分工。');
-  if(classId&&student&&!students.some(p=>p.id===student.id&&p.assistantId===student.assistantId)){
-    return toast('这名学生的班级或联席已变更，请重新核对分工。');
-  }
-  const target=student?.assistantId||who||(leader?'':people[0]?.id);
+  const target=who||(leader||choose?'':people[0]?.id);
   if(leader&&target&&!people.some(u=>u.id===target))return toast('这位老师已不在本期可接收名单中。');
   const info=recipientInfo(people),labels=people.map((u,i)=>[u.id,u.name+' · '+info[i]]);
-  if(leader)labels.unshift(['','选择接收老师']);
-  if(!leader&&(!people.some(p=>p.id===target)||student&&!student.assistantId))return toast('请先在主控台为学生分配在岗联席。');
+  if(leader||choose)labels.unshift(['','选择接收老师']);
+  if(!leader&&(!people.length||target&&!people.some(p=>p.id===target)))return toast('请先在主控台为学生分配在岗联席。');
   const title=student?`跟进${student.name}的${record?(lessonOf(record)||'')+(questionOf(record)||record.title||'作答')+'订正':'学习进度'}`:'';
   const d=modal('发任务',
-    `${scopeHint(ctx,classId,true)}${pickLabel('接收人',labels,target,'toId')}
+    `${choose?'<p class="hint">两位老师共带这名学生。请选择一位接收任务。</p>':student?'':scopeHint(ctx,classId,true)}${pickLabel('接收人',labels,target,'toId')}
     ${multiple?`<button class="small-link recipient-mode" type="button" data-multiple>${icon('users-round',16)} 同时发给多人</button>
       <div data-task-people hidden>${recipients(ctx,people,[target])}<p class="hint"><span data-selected-count aria-live="polite"></span>每位老师独立反馈。${leader?'':'涉及具体学生时，请单独发给负责老师。'}</p></div>`:''}
-    ${leader?'':'<label class="field">关联学生（可选）<select name="studentId"></select></label>'}
+    ${leader?'':`<label class="field">关联学生${student?'':'（可选）'}<select name="studentId"></select></label>`}
     ${record?`<div class="hint">${icon('link',15)} 将带上原记录 · ${E(record.title)}</div>`:''}
     ${formField('title','任务',title,'required maxlength="200" placeholder="例如，查看第 4 题的订正"')}
     ${formField('body','补充说明（可选）','','rows="3" maxlength="5000" placeholder="需要反馈哪些内容？"','textarea')}
@@ -71,7 +84,12 @@ export function sendTask(ctx,student,record,who='') {
     {submit:'发送任务',onSubmit:async(v,form)=>{
       const multi=multiple&&form.dataset.multi==='yes';
       const toIds=multi?selected(form):[form.elements.toId.value];
-      const studentId=leader||multi?'':form.elements.studentId.value||'';
+      const studentId=leader||multi?'':student?.id||form.elements.studentId.value||'';
+      if(student){
+        if(!toIds[0])throw new Error('请选择一位接收老师。');
+        if(!people.some(u=>u.id===toIds[0])||ctx.state.students.find(x=>x.id===student.id)?.epoch!==epoch)
+          throw new Error('班级或联席分工已更新，请重新核对接收人和学生。');
+      }
       if(leader){
         const available=new Set(contacts(ctx.state).map(u=>u.id));
         if(!toIds[0])throw new Error('请选择接收老师。');
@@ -93,12 +111,13 @@ export function sendTask(ctx,student,record,who='') {
   const sel=$('[name=toId]',d),pupil=$('[name=studentId]',d);
   function list(){
     const current=teachingScope(ctx,'assistant');
-    const entries=current.classId===classId?current.students.filter(x=>x.assistantId===sel.value):[];
-    pupil.innerHTML=option('','不关联学生')+entries.map(x=>option(x.id,`${x.name} · ${x.code} · ${className(ctx.state,x.classId)}`,student?.id)).join('');
+    const entries=current.classId===classId?current.students.filter(x=>
+      (!student||x.id===student.id)&&(student&&choose&&!sel.value||isStudentAssistant(ctx.state,x,sel.value))):[];
+    pupil.innerHTML=(student?'':option('','不关联学生'))+entries.map(x=>option(x.id,`${x.name} · ${x.code} · ${className(ctx.state,x.classId)}`,student?.id)).join('');
   }
   if(!leader){
     sel.onchange=list;list();
-    if(student){sel.disabled=true;pupil.disabled=true;}
+    if(student){sel.disabled=!choose;pupil.disabled=true;}
   }
   if(multiple){
     const toggle=$('[data-multiple]',d),group=$('[data-task-people]',d),form=$('form',d);

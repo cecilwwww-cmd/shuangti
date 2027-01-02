@@ -1,3 +1,28 @@
+# 双提工作台正式版 v2.2.0
+
+[官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.2.0/shuangti-manual-v2.2.0.pdf)
+
+2027-01-02（北京时间）
+
+- 【新增】收到新任务或消息时，工作台会亮起红点并轻响一声。切到后台时，支持的系统还会提醒你查看 Obsidian。
+- 【新增】主讲老师也能从工作台打开智能助手。学生档案仍按授课班级只读查看。
+- 【新增】主控台可以导入打星星榜，先预览班级、老师和学生，核对后备份并导入。
+- 【新增】机构服务升级后支持双主讲和两位联席共带。共用一份学生档案，交接和跟课分开处理。
+- 【新增】旧档案可带原图、答疑和测评一起交接。在「期末测评」按周查看出勤和跟进记录。
+- 【调整】跟课建议按班统计负责人数。偶尔答疑的老师保留原来负责的学生，不会因此获得全班权限。
+
+## 如何更新
+
+先保存工作，等发件箱清空。在原 Obsidian 仓库点「软件更新 → 更新」，按提示重新打开工作台。教师端从 v2.1.0-beta.2 起、主控台从 v2.1.0 起支持直接更新。已激活的账号沿用原密码。请保留原仓库和备份，勿用新安装包覆盖。
+
+## 班级与分工
+
+主控台进入「学生分配 → 导入打星星榜」。只核对一个学期的名单。确认「共同授课」后，两位主讲都能查看本班。确认「共带」后，两位联席都能维护该生的档案。接手学生时请选接手老师，避免继续向原负责人共享。跟课分工可在「班级与主讲」里调整。[查看导入说明](https://cecilwwww-cmd.github.io/shuangti/guide/#stars)
+
+## 管理员须知
+
+旧机构服务可继续处理原有业务。共同授课、共带、保存跟课分工和跨老师交接历史记录需要 **v2.2.0 机构服务**。桌面端更新不会自动升级机构数据库。先由管理员完成服务备份和[升级检查](https://github.com/cecilwwww-cmd/shuangti/tree/v2.2.0/deploy/sync220)，再开放新功能。原有教师入口继续使用。
+
 # 双提工作台正式版 v2.1.5
 
 [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.5/shuangti-manual-v2.1.5.pdf)

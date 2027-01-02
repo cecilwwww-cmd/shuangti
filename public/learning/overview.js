@@ -128,7 +128,7 @@ function recentPane(ui,s,records,cursor) {
     empty(ui,'还没有学习记录','收取小黑板或保存答疑后，在这里查看。','notebook-text');
   return `<section class="ly-recent">${intro}</section><section class="ly-weekly">
     <div class="ly-row ly-spread"><h2>四周过关</h2>${button(ui,'profile','期末测评','arrow-up-right','ly-link',{id:s.id,tab:'assessment'})}</div>
-    ${fourWeeks(ui,s,weekOf(ui))}
+    ${fourWeeks(ui,s,weekOf(ui,s))}
   </section>`;
 }
 

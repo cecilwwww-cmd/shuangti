@@ -517,7 +517,7 @@
   // 只在整册里分页。分界版本归入下一页，原有的 changelog/版本号 链接不变。
   function bookletSheets(page) {
     if (page.slug !== 'changelog') return [page]
-    const breaks = new Map([['v2-1-0', '早期版本']])
+    const breaks = new Map([['v2-1-5', 'v2.1.1 至 v2.1.5'], ['v2-1-0', '早期版本']])
     const sheets = []
     for (const section of page.sections) {
       const label = breaks.get(section.id)
@@ -525,7 +525,7 @@
         const first = !sheets.length
         sheets.push({...page, sections:[],
           sheet:first ? 'changelog-recent' : 'changelog-'+section.id,
-          title:page.title+' · '+(label || '最近版本'),
+          title:page.title+' · '+(first ? '最近版本' : label),
           lead:first ? page.lead : '<p>这里保留了当时的操作说明。现在安装或升级，请看<a href="#update">软件更新</a>。</p>'})
       }
       sheets.at(-1).sections.push(section)

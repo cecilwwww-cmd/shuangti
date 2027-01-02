@@ -59,7 +59,7 @@ export function showRecord(ui,r) {
     ${ui.writable ? button(ui,'ask','继续答疑','message-square-plus','btn',{id:student.id,ref:r.id}) : ''}
     ${ui.writable ? (canEditGates ? button(ui,'gates','修改测评','pencil','btn primary',{id:student.id,week:r.date}) :
       button(ui,'edit',r.type==='board'?'编辑讲评':'编辑记录','pencil','btn primary',{id:r.id})) :
-      ui.allowTasks ? button(ui,'task','叮嘱跟进','send','btn primary',{sid:r.studentId,id:r.id}) : ''}
+      ui.canFollow(student) ? button(ui,'task','叮嘱跟进','send','btn primary',{sid:r.studentId,id:r.id}) : ''}
   </div>`);
   const attachHistory=()=>{
     const history=panel.querySelector('[data-history]');
@@ -71,7 +71,7 @@ export function showRecord(ui,r) {
         const {versions}=await ui.api('/api/records/'+encodeURIComponent(r.id)+'/history');
         box.innerHTML=versions.map(v=>`<section class="ly-answer">
           <small>第 ${Number(v.version)} 版 · ${e(ui.users.get(v.editorId)?.name || '原任老师')} · ${e(v.updatedAt?.slice(0,10))}</small>
-          <strong>${richText(v.title)}</strong>${bodyOf({...r,...v})}
+          <strong>${richText(v.title)}</strong>${v.extra?.grade?chip('评级 '+v.extra.grade,'ok'):''}${bodyOf({...r,...v})}
         </section>`).join('');
         history.dataset.loaded='true';
       }catch(err){box.textContent=err.message;}

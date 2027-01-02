@@ -108,7 +108,7 @@ test('匿名请求、管理员入口、原始会话及跨来源请求在网关�
   for(const path of ['/api/logout','/api/password','/api/tasks','/api/records','/api/students/transfer']){
     assert.equal((await f.call(path,{role:'leader',body:{}})).status,401);
   }
-  for(const path of ['/','/admin/','/manual/','/api/backups','/api/users/u/invite','/api/classes','/api/students/batch',
+  for(const path of ['/','/admin/','/admin/index.html','/manual/','/api/backups','/api/users/u/invite','/api/classes','/api/students/batch',
     '/api/users','/api/terms','/api/students/item','/api/state?role=admin','/api/events?role=lead&role=leader',
     '/api/events?role=admin','/api/records/../state','/api/%73tate','/api/state?extra=1']){
     for(const method of ['GET','POST'])assert.equal((await f.call(path,{role:'lead',method})).status,403,path);
@@ -172,7 +172,7 @@ test('已登录也无管理和备份入口，教师业务保留方法、幂等�
   assert.equal((await f.call('/api/students/transfer',{role,cookie,body:{}})).status,200);
   assert.equal((await f.call('/api/records/item/history',{role,cookie})).status,200);
   assert.equal((await f.call('/api/files/item?role=leader',{cookie})).text,'image');
-  for(const path of ['/api/backups','/api/terms','/api/students','/api/users','/api/users/id/invite','/api/analyze']){
+  for(const path of ['/api/backups','/api/terms','/api/students','/api/users','/api/users/id/invite','/api/class-duties','/api/analyze']){
     assert.equal((await f.call(path,{role,cookie,body:{}})).status,403);
   }
   f.enabled=true;

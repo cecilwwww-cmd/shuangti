@@ -1,5 +1,6 @@
-import {asList, infoOf, lessonOf, shortDate, titleOf, topicsOf, types, assessmentProgress,
+import {asList, infoOf, lessonOf, shortDate, titleOf, topicsOf, notesOf, types, assessmentProgress,
   partsOf, statusOf, verdictOf, problem, gatesOf, rounds} from './model.js';
+import {dimensions} from './syllabus.js';
 
 const entities = {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'};
 export const e = text => String(text ?? '').replace(/[&<>"']/g,c => entities[c]);
@@ -95,12 +96,15 @@ export function answerList(r, wrongOnly=false) {
       <dl class="ly-pairs">
       ${pair('正解',p.answer || '暂未填写','strong')}
       ${pair('作答',status === '未作答' ? '无' : p.response || '暂未填写')}
-      ${status !== '未作答' && p.reason ? pair(problem.has(status)?'错因':'说明',p.reason,problem.has(status)?'bad':'') : ''}
+      ${status==='未作答' ? pair('说明',p.reason) : pair(problem.has(status)?'错因':'说明',p.reason,problem.has(status)?'bad':'')}
       </dl></section>`;
   }).join('');
 }
 export function bodyOf(r) {
   const x = r.extra || {};
+  // 原记录和历史版本都能读到逐项观察，无需进入编辑表单。
+  const observed=dimensions.filter(name=>['正确','错误','部分正确','未判'].includes(x.dimensions?.[name]));
+  const notes=notesOf(r);
   const labels=({checkin:['转写','反馈','练习'],family:['沟通','回复','安排'],correction:['原答','提示','订正']})[r.type]||['提问','提示','订正'];
   const gates = r.type==='assessment' && r.stage === '三关' ?
     `<div class="ly-row">${gatesOf(r).map((g,i)=>chip(rounds[i]+' '+(g||'未记'),g==='合格'?'ok':g?'bad':'')).join('')}</div>`:'';
@@ -109,6 +113,11 @@ export function bodyOf(r) {
     ${x.questionText || x.hint || x.correction ? `<dl class="ly-pairs">
       ${pair(labels[0],x.questionText)}${pair(labels[1],x.hint)}${pair(labels[2],x.correction,'ok')}</dl>` : ''}
     ${r.body ? `<div class="ly-prose">${richText(r.body)}</div>` : ''}
+    ${notes.length ? `<dl class="ly-pairs">${notes.map(note=>pair('笔记',note)).join('')}</dl>` : ''}
+    ${observed.length ? `<div class="ly-row"><small>解题观察</small>${observed.map(name=>{
+      const value=x.dimensions[name];
+      return chip(name+' · '+(value==='未判'?'待验证':value),value==='正确'?'ok':value==='未判'?'amber':'bad');
+    }).join('')}</div>`:''}
     ${x.aiDraft ? chip('AI 初稿','blue') : x.aiEdited ? chip('已由老师修改','ok') : ''}`;
 }
 export function recordCard(ui,r,{showName=false,showImage=true}={}) {
@@ -132,7 +141,7 @@ export function recordCard(ui,r,{showName=false,showImage=true}={}) {
 }
 export function actionForRecord(ui,r) {
   return ui.writable && r.stage !== '三关' ? button(ui,'edit',r.type === 'board'?'编辑讲评':'编辑记录','pencil','ly-link',{id:r.id})
-    : ui.allowTasks ? button(ui,'task','叮嘱跟进','send','ly-link',{sid:r.studentId,id:r.id}) : '';
+    : ui.canFollow?.(ui.roster.get(r.studentId)) ? button(ui,'task','叮嘱跟进','send','ly-link',{sid:r.studentId,id:r.id}) : '';
 }
 export const metaOf = (ui,r) => [ui.roster.get(r.studentId)?.name,types[r.type],infoOf(r),authorOf(ui,r)].filter(Boolean).join(' · ');
 export const aiToggle = ui => ui.aiEnabled ?

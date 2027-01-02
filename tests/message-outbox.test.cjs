@@ -8,7 +8,7 @@ const vm=require('node:vm');
 
 // Keep the real composer, queue, recipient checks and message list. Replace
 // storage, network, dialogs, and time so no service, vault or real clock is used.
-const source=['base','sharing'].map(name=>readFileSync(require.resolve('../public/'+name+'.js'),'utf8')
+const source=['class-leads','base','sharing'].map(name=>readFileSync(require.resolve('../public/'+name+'.js'),'utf8')
   .replace(/^import .*$/gm,'').replace(/^export /gm,'')).join('\n');
 const fail=status=>Object.assign(new Error('模拟失败 <test>'),{status});
 const message={title:'课前 <提醒>',body:'仅供模拟的内容'};
@@ -64,6 +64,40 @@ function fixture(){
   };
   return f;
 }
+
+test('共同主讲的消息待补发时被调离原班，不再按旧名单投递',async()=>{
+  const f=fixture(),state=f.ctx.state;
+  state.features={multiLead:true};
+  Object.assign(state.classes[0],{leadId:'another',secondaryLeadId:state.me.id});
+  f.check=()=>{throw fail(503);};
+  await f.submit();
+  assert.equal(f.has(),true);
+  assert.equal(f.posts.length,0);
+  // The same assistants still work in the other class. Their presence in the
+  // directory is not evidence that the original class is still in scope.
+  f.check=()=>({...state,classes:[{...state.classes[0],secondaryLeadId:null}]});
+  await f.advance();
+  assert.equal(f.posts.length,0);
+  assert.match(f.panel.innerHTML,/分工已更新/);
+  assert.equal(f.timers.size,0);
+  f.clear();
+});
+
+test('共带联席取消分工后不能收到待补发的本班群发消息，不擅自缩减收件人',async()=>{
+  const f=fixture(),state=f.ctx.state;
+  state.features={multiAssistant:true};
+  state.students[0].secondaryAssistantId='c';
+  f.check=()=>{throw fail(503);};
+  await f.submit(message,['a','c']);
+  assert.equal(f.has(),true);
+  state.students[0].secondaryAssistantId=null;
+  f.check=()=>state;
+  await f.advance();
+  assert.equal(f.posts.length,0);
+  assert.match(f.panel.innerHTML,/分工已更新/);
+  assert.equal(f.timers.size,0);
+  f.clear();
+});
 
 test('回执丢失后保持同一个请求键、相同收件人及正文，重复提交和恢复信号不会多发',async()=>{
   const f=fixture(),committed=new Map();

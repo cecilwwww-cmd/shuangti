@@ -28,6 +28,12 @@ function account(db, me, key, body, reset, demoNames) {
   const enabled = 'active' in body ? flag(body.active) : row.active;
   db.run('UPDATE users SET name=?,active=? WHERE id=?',
     'name' in body ? text(body.name, 60) : row.name, enabled, key);
+  if (enabled !== row.active && isAssignee(row.role)) {
+    // A draft created before a teacher was disabled must be rechecked even if
+    // that same account is subsequently enabled again.
+    db.run('UPDATE students SET epoch=epoch+1 WHERE active=1 AND id IN ' +
+      '(SELECT id FROM student_assignees WHERE assistantId=?) AND termId IN (SELECT id FROM terms WHERE archived=0)',key);
+  }
   if (!enabled) {
     db.run('DELETE FROM sessions WHERE userId=?', key);
     db.run('DELETE FROM invites WHERE userId=?', key);
@@ -70,33 +76,135 @@ function teacher(db, targetId, role, previous) {
 
 function classroom(db, me, termId, key, body) {
   permit(me.role === 'admin');
-  const old = key ? exists(db.get('SELECT * FROM classes WHERE id=? AND termId=?',key,termId)) : null;
+  const old = key ? exists(db.get('SELECT * FROM teaching_classes WHERE id=? AND termId=?',key,termId)) : null;
   const name = text(body.name ?? old?.name,100);
   const leadId = teacher(db, 'leadId' in body ? body.leadId : old?.leadId,'lead',old?.leadId);
+  const explicit = Object.hasOwn(body,'secondaryLeadId');
+  const checked = Object.hasOwn(body,'previousSecondaryLeadId');
+  const previous = old?.secondaryLeadId ?? null;
+  // An older client cannot see a co-teacher. Never silently retain or remove
+  // that person's access while changing the primary teacher from such a client.
+  if (previous && leadId !== old.leadId) {
+    unchanged(explicit && checked,'这个班已有共同主讲，请升级主控台，核对两位主讲后再更换');
+  }
+  if (checked) unchanged(body.previousSecondaryLeadId === previous,'共同主讲已变化，请刷新后重新核对');
+  if (explicit) ensure(body.secondaryLeadId === null ||
+    (typeof body.secondaryLeadId === 'string' && body.secondaryLeadId.trim()),'请选择共同主讲，撤销时请明确传入 null');
+  const secondaryLeadId = explicit ? teacher(db,body.secondaryLeadId,'lead',previous) : previous;
+  ensure(!secondaryLeadId || (leadId && leadId !== secondaryLeadId),'请先指定第一位主讲，再选择另一位共同主讲');
   unchanged(!db.get('SELECT 1 FROM classes WHERE termId=? AND name=? AND id!=?',termId,name,key || ''),
     '本学期已有同名班级');
   if (key) {
     db.run('UPDATE classes SET name=?,leadId=? WHERE id=?',name,leadId,key);
-    if (leadId !== old.leadId) db.run('UPDATE students SET epoch=epoch+1 WHERE classId=?',key);
+    if (leadId !== old.leadId || previous !== secondaryLeadId) {
+      db.run('UPDATE students SET epoch=epoch+1 WHERE classId=?',key);
+    }
   } else {
     key = id();
     db.run('INSERT INTO classes(id,termId,name,leadId) VALUES(?,?,?,?)',key,termId,name,leadId);
   }
-  db.audit(me.id,old ? 'class.update' : 'class.create',key,termId,{previous: old?.leadId,leadId});
-  return { class: db.get('SELECT * FROM classes WHERE id=?',key) };
+  if (secondaryLeadId !== previous) {
+    if (secondaryLeadId) {
+      db.run('INSERT INTO class_secondary_leads(classId,termId,secondaryLeadId) VALUES(?,?,?) ' +
+        'ON CONFLICT(classId) DO UPDATE SET secondaryLeadId=excluded.secondaryLeadId',key,termId,secondaryLeadId);
+    } else {
+      db.run('DELETE FROM class_secondary_leads WHERE classId=? AND termId=?',key,termId);
+    }
+  }
+  db.audit(me.id,old ? 'class.update' : 'class.create',key,termId,
+    {previous:old?.leadId,leadId,previousSecondaryLeadId:previous,secondaryLeadId});
+  return { class: shape('teaching_classes',db.get('SELECT * FROM teaching_classes WHERE id=?',key)) };
 }
 
-// Pending student work follows the current assignment, without changing
-// completed feedback or handing over a previous classroom's directions.
-function movePending(db, key, leadId, assistantId) {
-  db.run(`UPDATE tasks SET toId=? WHERE studentId=? AND done=0
-    AND (fromId=? OR fromId IN (SELECT id FROM users WHERE role='admin'))`,
-    assistantId,key,leadId);
+const dutyKinds = new Set(['follow','qa','review']);
+
+function classDuties(db, me, termId, body) {
+  permit(me.role === 'admin');
+  ensure(Array.isArray(body.duties) && body.duties.length && body.duties.length <= 1500,
+    '每次请提交 1–1500 项班级分工');
+  const seen = new Set();
+  const leaders = db.all("SELECT id FROM account_users WHERE role='leader' AND active=1").map(row => row.id);
+  // The API encloses the whole batch in BEGIN IMMEDIATE. Check the previous
+  // value per pair so edits to different teachers do not block each other.
+  const classDuties = body.duties.map(entry => {
+    ensure(entry && typeof entry === 'object' && !Array.isArray(entry),'请检查班级分工');
+    const classId = text(entry.classId,60), assistantId = text(entry.assistantId,60);
+    const kind = entry.kind, previous = entry.previous ?? null;
+    ensure(dutyKinds.has(kind) && (previous === null || dutyKinds.has(previous)),'请选择有效的班级分工');
+    const key = JSON.stringify([classId,assistantId]);
+    ensure(!seen.has(key),'同一班级的同一位老师只能提交一次');
+    seen.add(key);
+    const row = db.get(`SELECT c.leadId,c.secondaryLeadId,d.kind FROM teaching_classes c
+      JOIN account_users u ON u.id=? AND u.active=1 AND u.role IN ('assistant','leader')
+      LEFT JOIN class_duties d ON d.termId=c.termId AND d.classId=c.id AND d.assistantId=u.id
+      WHERE c.id=? AND c.termId=? AND EXISTS (
+        SELECT 1 FROM student_assignees s WHERE s.termId=c.termId AND s.classId=c.id
+          AND s.assistantId=u.id AND s.active=1)`,assistantId,classId,termId);
+    unchanged(row,'老师或本班在读名单已变化，请刷新后重新核对');
+    unchanged(row.kind === previous,'班级分工已经更新，请刷新后重新核对');
+    if (previous !== kind) {
+      db.run(`INSERT INTO class_duties(termId,classId,assistantId,kind) VALUES(?,?,?,?)
+        ON CONFLICT(termId,classId,assistantId) DO UPDATE SET kind=excluded.kind`,termId,classId,assistantId,kind);
+      db.audit(me.id,'class.duty',classId,termId,{assistantId,previous,kind},[row.leadId,row.secondaryLeadId,...leaders]);
+    }
+    return {classId,assistantId,kind};
+  });
+  return { classDuties };
+}
+
+function secondaryAssignee(db, data, prior, assistantId) {
+  const previous = prior?.secondaryAssistantId ?? null;
+  if (!Object.hasOwn(data,'secondaryAssistantId')) {
+    unchanged(!previous || prior.assistantId === assistantId,
+      '这名学生由两位老师共带，请升级工作台，核对两位负责老师后再转交');
+    return previous;
+  }
+  const value = data.secondaryAssistantId;
+  ensure(value === null || (typeof value === 'string' && value.trim()),'请选择另一位负责老师，取消共带请明确传入 null');
+  const second = teacher(db,value,'assistant',previous);
+  ensure(!second || (assistantId && assistantId !== second),'请指定两位不同的在岗联席或组长');
+  if (second && (second !== previous || prior?.assistantId !== assistantId)) {
+    teacher(db,assistantId,'assistant');
+    teacher(db,second,'assistant');
+  }
+  return second;
+}
+
+function setSecondary(db, key, termId, secondaryAssistantId) {
+  if (secondaryAssistantId) {
+    db.run('INSERT INTO student_secondary_assistants(studentId,termId,secondaryAssistantId) VALUES(?,?,?) ' +
+      'ON CONFLICT(studentId) DO UPDATE SET secondaryAssistantId=excluded.secondaryAssistantId',key,termId,secondaryAssistantId);
+  } else {
+    db.run('DELETE FROM student_secondary_assistants WHERE studentId=? AND termId=?',key,termId);
+  }
+}
+
+// Run after BOTH owner fields have been stored. Swapping their order should
+// neither clear a class duty nor re-address a task that still has its owner.
+function reconcileOwners(db, prior, classId, assistantId, secondaryAssistantId, active) {
+  if (prior.active) {
+    for (const owner of [prior.assistantId,prior.secondaryAssistantId]) {
+      if (!owner || (active && classId === prior.classId && (owner === assistantId || owner === secondaryAssistantId))) continue;
+      db.run('DELETE FROM class_duties WHERE termId=? AND classId=? AND assistantId=? ' +
+        'AND NOT EXISTS (SELECT 1 FROM student_assignees s WHERE s.termId=class_duties.termId ' +
+        'AND s.classId=class_duties.classId AND s.assistantId=class_duties.assistantId AND s.active=1)',
+        prior.termId,prior.classId,owner);
+    }
+  }
+  if (!active || !assistantId || (prior.active && assistantId === prior.assistantId &&
+      secondaryAssistantId === prior.secondaryAssistantId)) return;
+  // Pending work follows its own replacement. A remaining co-teacher keeps
+  // their tasks, and completed receipts always keep the original recipient.
+  db.run('UPDATE tasks SET toId=CASE WHEN toId=? THEN ? ELSE ? END WHERE studentId=? AND done=0 ' +
+    'AND toId NOT IN (?,?) AND (fromId IN (SELECT leadId FROM class_leads WHERE classId=?) ' +
+    "OR fromId IN (SELECT id FROM users WHERE role='admin'))",
+    prior.secondaryAssistantId,secondaryAssistantId || assistantId,assistantId,prior.id,
+    assistantId,secondaryAssistantId || assistantId,classId);
 }
 
 function student(db, me, termId, key, body) {
   permit(me.role === 'admin');
-  const prior = key ? exists(db.get('SELECT * FROM students WHERE id=? AND termId=?',key,termId)) : null;
+  const prior = key ? exists(db.get('SELECT * FROM teaching_students WHERE id=? AND termId=?',key,termId)) : null;
   if (prior) unchanged(body.epoch === prior.epoch, '学生资料或分工已经变更，请刷新后再试');
   const classId = text(body.classId ?? prior?.classId,60);
   const group = db.get('SELECT * FROM classes WHERE id=? AND termId=?',classId,termId);
@@ -108,24 +216,26 @@ function student(db, me, termId, key, body) {
   const aliases = 'aliases' in body ? JSON.stringify(array(body.aliases,30)) : prior?.aliases || '[]';
   const assistantId = teacher(db,'assistantId' in body ? body.assistantId : prior?.assistantId,
     'assistant',prior?.assistantId);
+  const secondaryAssistantId = secondaryAssignee(db,body,prior,assistantId);
   const active = 'active' in body ? flag(body.active) : prior?.active ?? 1;
   if (prior) {
     db.run(`UPDATE students SET code=?,name=?,aliases=?,classId=?,assistantId=?,active=?,epoch=epoch+1
       WHERE id=?`,code,name,aliases,classId,assistantId,active,key);
-    if (assistantId && active && (prior.assistantId !== assistantId || !prior.active)) {
-      movePending(db,key,group.leadId,assistantId);
-    }
   } else {
     key = id();
     db.run(`INSERT INTO students(id,termId,code,name,aliases,classId,assistantId,active,createdAt)
       VALUES (?,?,?,?,?,?,?,?,?)`,key,termId,code,name,aliases,classId,assistantId,active,now());
   }
+  if ((prior?.secondaryAssistantId ?? null) !== secondaryAssistantId) setSecondary(db,key,termId,secondaryAssistantId);
+  if (prior) reconcileOwners(db,prior,classId,assistantId,secondaryAssistantId,active);
   const action = !prior ? 'student.create' : !active ? 'student.exit' : !prior.active ? 'student.restore' :
-    prior.assistantId !== assistantId || prior.classId !== classId ? 'student.transfer' : 'student.update';
+    prior.assistantId !== assistantId || prior.secondaryAssistantId !== secondaryAssistantId ||
+    prior.classId !== classId ? 'student.transfer' : 'student.update';
   db.audit(me.id,action,key,termId,{
-    previousClass: prior?.classId, previousAssistant: prior?.assistantId, classId, assistantId, active: !!active
+    previousClass: prior?.classId, previousAssistant: prior?.assistantId, previousSecondaryAssistant: prior?.secondaryAssistantId,
+    classId, assistantId, secondaryAssistantId, active: !!active
   });
-  return { student: shape('students',db.get('SELECT * FROM students WHERE id=?',key)) };
+  return { student: shape('teaching_students',db.get('SELECT * FROM teaching_students WHERE id=?',key)) };
 }
 
 function batch(db, me, termId, body) {
@@ -156,23 +266,26 @@ function transfer(db, me, termId, body) {
     const key = text(entry?.id,60);
     ensure(!seen.has(key),'不能重复选择同一名学生');
     seen.add(key);
-    const prev = db.get(`SELECT s.*,c.leadId FROM students s JOIN classes c ON c.id=s.classId
-      WHERE s.id=? AND s.termId=?`,key,termId);
+    const prev = db.get(`SELECT * FROM teaching_students WHERE id=? AND termId=?`,key,termId);
     unchanged(prev?.active && entry.epoch === prev.epoch,'部分学生的分工已经变化，请刷新后整批重试');
     // Keep this narrow update separate from the admin-only student editor.
-    const { leadId, ...result } = prev;
-    if (prev.assistantId !== assistantId) {
+    const result = { ...prev };
+    const secondaryAssistantId = secondaryAssignee(db,entry,prev,assistantId);
+    if (prev.assistantId !== assistantId || prev.secondaryAssistantId !== secondaryAssistantId) {
       db.run('UPDATE students SET assistantId=?,epoch=epoch+1 WHERE id=?',assistantId,key);
-      if (assistantId) movePending(db,key,leadId,assistantId);
+      if (prev.secondaryAssistantId !== secondaryAssistantId) setSecondary(db,key,termId,secondaryAssistantId);
+      reconcileOwners(db,prev,prev.classId,assistantId,secondaryAssistantId,true);
       db.audit(me.id,'student.transfer',key,termId,{
-        previousClass:prev.classId,previousAssistant:prev.assistantId,classId:prev.classId,assistantId,active:true
+        previousClass:prev.classId,previousAssistant:prev.assistantId,previousSecondaryAssistant:prev.secondaryAssistantId,
+        classId:prev.classId,assistantId,secondaryAssistantId,active:true
       });
       result.assistantId = assistantId;
+      result.secondaryAssistantId = secondaryAssistantId;
       result.epoch++;
     }
-    return me.role === 'leader' ? assignmentStudent(result) : shape('students',result);
+    return me.role === 'leader' ? assignmentStudent(result) : shape('teaching_students',result);
   });
   return { students };
 }
 
-module.exports = { account, period, classroom, student, batch, transfer };
+module.exports = { account, period, classroom, classDuties, student, batch, transfer };

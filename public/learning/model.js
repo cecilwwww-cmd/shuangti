@@ -1,6 +1,6 @@
 export const types = Object.freeze({
   board:'小黑板', qa:'答疑', checkin:'语音打卡', correction:'错题订正',
-  family:'家校沟通', assessment:'期末测评'
+  family:'家校沟通', assessment:'期末测评', homework:'课后作业', note:'教学笔记'
 });
 export const phases = ['课前测','课中1','课中2','课中3','课中4','出门测','课后作业'];
 export const rounds = ['周中一','周中二','周中三','周末一','周末二','周末三','加测'];
@@ -31,6 +31,8 @@ export function monday(key = dateKey()) {
 export const shortDate = key => key?.slice(5,10).replace('-','/') || '';
 export const asList = value => (Array.isArray(value) ? value : String(value || '').split(/[,，、\n]/)).map(s => String(s ?? '').trim()).filter(Boolean);
 export const topicsOf = r => unique(asList(r.extra?.topics));
+export const notesOf = r => unique([r.extra?.notes,r.extra?.note]
+  .filter(v=>typeof v==='string' && v.trim() && v.trim()!==r.body?.trim()));
 export const namesOf = s => unique([s.name, ...asList(s.aliases)]);
 export const describes = (s, word) => [s.name, s.code, ...asList(s.aliases)].some(x => fold(x).includes(fold(word)));
 export const titleOf = r => r.title || types[r.type] || '教学记录';
@@ -88,7 +90,7 @@ export function verdictOf(r) {
 export const pendingBoard = (r,{from,to}) => r.type==='board' && r.date>=from && r.date<=to && verdictOf(r)==='未判';
 export const isWrong = r => partsOf(r).some(p => problem.has(p.status));
 export const searchRecord = (r, word) => [r.title, r.body, lessonOf(r), r.stage, questionOf(r), types[r.type],
-  ...topicsOf(r), r.extra?.hint, r.extra?.questionText, r.extra?.correction,
+  ...topicsOf(r), ...notesOf(r), r.extra?.grade, r.extra?.hint, r.extra?.questionText, r.extra?.correction,
   ...partsOf(r).flatMap(p => [p.answer,p.response,p.reason])].some(v => fold(v).includes(fold(word)));
 
 // 合并同一张作答的各小问。没有题号、题目或原图时，不根据相同日期猜是否同一道题。

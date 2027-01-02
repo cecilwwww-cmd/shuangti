@@ -8,6 +8,7 @@ const {shell}=require('electron');
 const ID='shuangti-sync', TEACHER_VIEW=ID+'-teacher';
 const HOMEPAGE='https://cecilwwww-cmd.github.io/shuangti/';
 const RELEASES='https://github.com/cecilwwww-cmd/shuangti/releases';
+const LAST_SCHOOL=ID+':teacher:last-verified:v1';
 function root(value) {
   const u=new URL(value);
   if(u.username||u.password||u.search||u.hash||u.pathname!=='/'||
@@ -252,8 +253,8 @@ class JoinInstitution extends Modal {
     this.titleEl.setText(dev?'仅限本机联调':'连接机构');
     const label=dev?'本机联调地址':h.control?'机构连接码或 HTTPS 地址':'老师邀请、机构连接码或 HTTPS 地址';
     box.createEl('p',{text:dev?'仅供开发联调。只接受同一台电脑上的主控台临时地址，不能加入老师所在的机构。':h.control?'请使用机构管理员保管的连接信息。连接成功后，使用本机构的管理员账号登录。':
-      '复制管理员私发的整条邀请，确认机构后再设置密码。已有账号也可以只填机构连接码或地址。'});
-    const input=this.input=box.createEl('textarea',{attr:{rows:4,placeholder:dev?'粘贴本机联调地址':h.control?'粘贴机构连接码或输入地址':'在这里粘贴整条邀请',maxlength:'4096',
+      '已有账号？只填机构连接码或地址，再用原密码登录。首次注册或重置密码请粘贴完整邀请。'});
+    const input=this.input=box.createEl('textarea',{attr:{rows:4,placeholder:dev?'粘贴本机联调地址':h.control?'粘贴机构连接码或输入地址':'粘贴机构连接码、地址或完整邀请',maxlength:'4096',
       'aria-label':label,autocomplete:'off',spellcheck:'false',autocapitalize:'off'}});
     input.value=this.initial;
     this.initial='';
@@ -268,7 +269,7 @@ class JoinInstitution extends Modal {
         await h.change(dest.origin||'',dest.code||'',dest.invitation);
         this.close();
       }catch{
-        hint.setText('暂时无法连接，请核对邀请或检查仓库的写入权限。');
+        hint.setText('暂时无法连接，请核对机构信息或检查仓库的写入权限。');
         hint.dataset.error='true';
         go.disabled=false;
       }
@@ -287,7 +288,7 @@ class JoinInstitution extends Modal {
       }
       try{
         const d=resolve();
-        hint.setText(dev?'只在本机打开临时联调服务，关闭后不会记住地址。':d.meeting?'同网演示 · 仅限虚拟资料。请使用临时密码。关闭演示后恢复原连接。':(d.invitation?'已识别教师邀请。':'')+(d.code?
+        hint.setText(dev?'只在本机打开临时联调服务，关闭后不会记住地址。':d.meeting?'同网演示 · 仅限虚拟资料。请使用临时密码。关闭演示后恢复原连接。':(d.invitation?'已识别注册或重置邀请。':'')+(d.code?
           '机构标识 '+d.fingerprint.slice(0,6)+' · '+d.fingerprint.slice(-6)+'，连接后将核对服务器身份。':
           '请确认机构地址 '+d.origin)+(h.prefs.origin?' 当前登录将结束。':''));
         go.disabled=false;
@@ -386,7 +387,7 @@ class UpdateCenter extends Modal {
   }
   async apply(found){
     const p=this.host,box=this.info;
-    if(p.installing||p.updated||found!==p.offer||!found.patch)return;
+    if(p.changing||p.installing||p.updated||found!==p.offer||!found.patch)return;
     this.waiting=p.installing=true;
     box.empty();
     const msg=box.createEl('p',{text:'正在下载更新并核对文件…'});
@@ -540,6 +541,7 @@ class WorkPage extends ItemView {
         box.createEl('button',{text:this.host.meetingReturn?'退出同网演示':'返回本机'}).onclick=()=>this.host.handle({action:'local'});
       box.createEl('button',{text:'查看安装说明'}).onclick=()=>shell.openExternal(HOMEPAGE+'guide/');
     }
+    return box;
   }
   resumeConnection(channel){
     if(!this.host.ended&&channel===this.host.channel&&channel===this.connectionFailed&&
@@ -555,7 +557,7 @@ class WorkPage extends ItemView {
       unsupported?'此版本的 Obsidian 无法显示工作台。请更新 Obsidian 桌面安装程序后重试。':
       kind==='renderer'?'工作台页面意外关闭。请重新打开，再核对最后一次保存。':
       managed?'这台电脑未能加载机构登录页。请点「重新连接」，无需重新注册。'+detail:
-      p.prefs.origin?(local?'本机联调地址只在原电脑上有效。跨电脑请点「连接机构」，粘贴管理员在机构主控台新发的邀请。':
+      p.prefs.origin?(local?'本机联调地址只在原电脑上有效。已有账号请点「连接机构」，填机构连接码后用原密码登录。':
         '请检查网络或机构地址 '+origin+detail):'请确认已解压整个仓库，并选择了匹配的设备版本。';
     if(!managed||blocked||unsupported){
       this.connectionFailed=null;
@@ -610,8 +612,28 @@ class WorkPage extends ItemView {
       this.retriedPage=false;this.rebuiltBridge=false;
       this.loadingChannel=p.channel;this.recoveryCode=p.prefs.cloudCode;
     }
-    if(p.invalidProfile){this.message('机构信息不完整','请用管理员发来的连接码重新连接，或明确选择返回本机。',true);return;}
+    if(p.unreadableSettings){
+      this.message('工作台设置暂时无法读取','原设置已保留。请检查仓库中的 data.json，恢复可读后重新打开仓库。无需重置密码。');return;
+    }
+    if(p.previousSchool){
+      const offer=p.previousSchool;
+      const box=this.message('重新连接上次的机构','这份仓库没有保存当前连接。上次核对的机构标识为 '+offer.label+'。连接后用原账号和密码登录。');
+      const go=box.createEl('button',{text:'连接上次的机构',cls:'mod-cta'});
+      go.onclick=async()=>{
+        if(go.disabled||p.ended||gen!==this.generation||offer!==p.previousSchool)return;
+        go.disabled=true;
+        try{await p.change('',offer.code);}
+        catch{go.disabled=false;new Notice('连接设置未能保存，请检查仓库写入权限。');}
+      };
+      box.createEl('button',{text:'更换机构'}).onclick=()=>p.address();
+      box.createEl('button',{text:'返回本机'}).onclick=()=>p.handle({action:'local'});
+      return;
+    }
+    if(p.invalidProfile){this.message('机构信息不完整','请用机构连接码重新连接。已有账号使用原密码，无需新的邀请码。',true);return;}
     if(p.channel&&p.channel.state!=='ready'){p.channel.render(this);return;}
+    if((p.prefs.cloudCode||p.channel)&&!p.prefs.origin){
+      this.message('尚未连上机构','请重新连接，已有账号无需再次注册。',true);return;
+    }
     this.message(this.getDisplayText(),'正在打开工作台…');
     const waiting=setTimeout(()=>{
       if(gen===this.generation&&!this.web&&!p.ended&&!p.prefs.origin)
@@ -679,6 +701,8 @@ class WorkPage extends ItemView {
             return;
           }
           if(cmd.action==='invitation-ready'){
+            // The embedded login has loaded its authenticated institution config.
+            if(!this.teacherTab&&!this.admin)void p.rememberSchool?.(origin);
             const pending=p.pending;
             if(!this.admin&&!this.teacherTab&&pending&&pending.expires>Date.now()&&
               pending.partition===p.partition&&pending.code===(p.prefs.cloudCode||'')&&
@@ -757,19 +781,34 @@ module.exports=class Shuangti extends Plugin {
     this.profiles=require(path.join(this.folder,'server','cloud-profile.cjs'));
     this.channelFactory=require(path.join(this.folder,'server','cloud.cjs'));
     this.firstCode='';
-    const saved=await this.loadData()||{};
+    let saved;
+    try{saved=await this.readSettings()||{};}
+    catch{saved={};this.unreadableSettings=true;this.invalidProfile=true;}
     this.prefs={...saved,origin:'',theme:['ocean','night'].includes(saved.theme)?saved.theme:'linen',...this.releases.preferences(saved,!this.control)};
     this.prefs.origin=remember(saved.origin);
     // Existing installations can bind the previously approved device once.
     // No machine address, key or account is distributed with the package.
-    if(!saved.cloudCode&&!this.prefs.origin&&!saved.localOnly){
+    if(!this.invalidProfile&&!saved.cloudCode&&!saved.origin&&!saved.authorizedProfile&&!saved.localOnly){
       const prior=path.join(this.folder,'pilot','host.txt');
       const stat=fs.lstatSync(prior,{throwIfNoEntry:false});
       if(stat?.isFile()&&stat.size<1024){
         try {
           this.prefs.cloudCode=this.profiles.fromHost(fs.readFileSync(prior,'utf8'));
           this.prefs.authorizedProfile=this.prefs.cloudCode;
+          this.migratingPilot=this.prefs.cloudCode;
         }catch{this.invalidProfile=true;}
+      }
+    }
+    if(saved.localOnly===true){
+      this.prefs.cloudCode='';this.prefs.origin='';
+    }
+    if(!this.control&&!this.invalidProfile){
+      if(saved.localOnly||this.prefs.origin)this.clearSchool();
+      else if(!this.prefs.cloudCode){
+        // Never infer an institution from a sibling vault or a device key.
+        // Reconnecting an otherwise empty installation requires one explicit click.
+        this.previousSchool=this.lastSchool();
+        if(this.previousSchool||saved.origin||saved.authorizedProfile)this.invalidProfile=true;
       }
     }
     if(this.prefs.cloudCode){
@@ -873,15 +912,77 @@ module.exports=class Shuangti extends Plugin {
     }
     await w.revealLeaf(leaf);this.chrome();
   }
-  save(){
+  // The host storage is local to this Obsidian vault. Keep only an institution
+  // locator (host + public pin), never an invitation, account, role or session.
+  lastSchool(){
+    try{
+      const code=this.app.loadLocalStorage?.(LAST_SCHOOL);
+      if(typeof code!=='string'||!code.startsWith('STC1-'))return null;
+      const {fingerprint}=this.profiles.decode(code);
+      return {code,label:fingerprint.slice(0,6)+' · '+fingerprint.slice(-6)};
+    }catch{return null;}
+  }
+  clearSchool(){
+    this.previousSchool=null;
+    try{this.app?.saveLocalStorage?.(LAST_SCHOOL,null);}catch{/* data.json remains authoritative */}
+  }
+  async rememberSchool(origin){
+    const {cloudCode}=this.prefs,channel=this.channel;
+    if(this.control||this.ended||this.changing||!this.app?.saveLocalStorage||
+       !cloudCode?.startsWith('STC1-')||channel?.state!=='ready'||this.prefs.origin!==origin)return;
+    try{
+      this.profiles.decode(cloudCode);
+      const stored=await this.readSettings();
+      if(this.ended||this.changing||this.channel!==channel||channel.state!=='ready'||
+         this.prefs.origin!==origin||stored?.cloudCode!==cloudCode||stored.localOnly)return;
+      this.app.saveLocalStorage(LAST_SCHOOL,cloudCode);
+    }catch{/* Cannot cache an unverified or unreadable connection. */}
+  }
+  async readSettings(){
+    const data=await this.loadData();
+    if(data==null){
+      // Some hosts also return null for a file they could not parse. Never
+      // replace one of those files with empty defaults during an update.
+      if(fs.lstatSync?.(path.join(this.folder,'data.json'),{throwIfNoEntry:false}))throw Error('settings');
+      return null;
+    }
+    if(typeof data!=='object'||Array.isArray(data))throw Error('settings');
+    return data;
+  }
+  snapshot(){
     const saved={...this.prefs,origin:remember(this.prefs.origin)};
-    // Temporary rooms are never remembered or substituted for an institution.
+    // An ephemeral session never becomes the next launch's destination.
     if(this.meetingReturn&&saved.cloudCode?.startsWith('STL1-'))
       Object.assign(saved,this.meetingReturn,{origin:remember(this.meetingReturn.origin)});
-    return this.saveData(saved);
+    return saved;
+  }
+  save(changes){
+    // Commit only the fields owned by this operation. The plugin can have
+    // stale in-memory settings when a different window changed the school.
+    // A queue stops a late update check racing with a user-initiated switch.
+    const write=async()=>{
+      if(this.ended||this.unreadableSettings)throw Error('settings');
+      const current=this.loadData?await this.readSettings():null;
+      if(this.ended)throw Error('closed');
+      const snapshot=this.snapshot();
+      const next={...(current??snapshot),...(changes??snapshot)};
+      if(this.migratingPilot&&snapshot.cloudCode===this.migratingPilot&&
+         !next.cloudCode&&!next.origin&&!next.localOnly&&!Object.hasOwn(changes||{},'cloudCode')){
+        next.cloudCode=this.migratingPilot;
+        next.authorizedProfile=this.migratingPilot;
+      }
+      if(next.localOnly===true){
+        next.cloudCode='';next.origin='';
+      }
+      if('origin' in next)next.origin=remember(next.origin);
+      await this.saveData(next);
+    };
+    const pending=(this.writing||Promise.resolve()).then(write);
+    this.writing=pending.catch(()=>{});
+    return pending;
   }
   async local(){
-    if(this.ended)throw Error('closed');
+    if(this.ended||this.channel||this.prefs.cloudCode||this.invalidProfile)throw Error('closed');
     if(this.starting)return this.starting;
     const win=process.platform==='win32';
     if(!['win32','darwin'].includes(process.platform))throw Error('platform');
@@ -930,18 +1031,33 @@ module.exports=class Shuangti extends Plugin {
     this.joinDialog.open();
   }
   async change(origin,cloudCode='',invitation=''){
-    const next=cloudCode?this.makeChannel(cloudCode):null;
+    if(this.changing||this.ended||this.installing||this.updated||this.unreadableSettings)throw Error('busy');
     if(origin)origin=root(origin);
+    const next=cloudCode?this.makeChannel(cloudCode):null;
     const before=this.prefs,prior=this.meetingReturn;
-    if(cloudCode.startsWith('STL1-')){
-      // Never reuse a closed transport's ephemeral port. A directly selected
-      // local test address can be restored in memory, but save() omits it.
-      this.meetingReturn??={origin:before.cloudCode?'':before.origin||'',cloudCode:before.cloudCode||'',localOnly:!!before.localOnly};
-    }else this.meetingReturn=null;
+    const meeting=cloudCode.startsWith('STL1-');
+    const development=!!origin&&!remember(origin);
+    const meetingReturn=meeting?(prior||{origin:before.cloudCode?'':before.origin||'',
+      cloudCode:before.cloudCode||'',localOnly:!!before.localOnly}):null;
     const returning=prior&&prior.origin===origin&&prior.cloudCode===cloudCode;
-    this.prefs={...before,origin:cloudCode?'':origin,cloudCode,localOnly:returning?prior.localOnly:!origin&&!cloudCode};
-    try{await this.save();}catch(err){this.prefs=before;this.meetingReturn=prior;next?.shutdown();throw err;}
+    const target={origin:cloudCode?'':origin,cloudCode,localOnly:returning?prior.localOnly:!origin&&!cloudCode};
+    // Leave the last real destination on disk during a temporary LAN
+    // rehearsal or loopback test. Do not expose a partially switched session.
+    const transient=meeting||development||returning;
+    this.changing=true;
+    try{
+      await this.save(transient?{}:target);
+      if(this.ended)throw Error('closed');
+    }catch(err){next?.shutdown();throw err;}
+    finally{this.changing=false;}
     this.channel?.shutdown();
+    this.meetingReturn=meetingReturn;
+    Object.assign(this.prefs,target);
+    if(!transient){
+      this.migratingPilot=null;
+      if(!this.control&&(!cloudCode||this.lastSchool()?.code!==cloudCode))this.clearSchool();
+    }
+    this.previousSchool=null;
     if(!this.control)for(const pane of this.pages())if(pane.teacherTab)pane.leaf.detach();
     this.channel=next;this.invalidProfile=false;
     this.clearInvitation();
@@ -955,14 +1071,15 @@ module.exports=class Shuangti extends Plugin {
     if(this.channel)this.channel.begin();
     else for(const v of this.pages())void v.loadPage();
   }
-  async persistCheck(){
-    try{await this.save();}
+  async persistCheck(toggle=false){
+    const {checkedAt,available,announced,remindedAt,automaticUpdates,check}=this.prefs;
+    try{await this.save(toggle?{automaticUpdates,check}:{checkedAt,available,announced,remindedAt});}
     catch{if(!this.ended)new Notice('更新偏好暂时无法保存，请检查仓库写入权限。');}
   }
   async toggleChecks(value){
     this.prefs.automaticUpdates=!!value;
     this.prefs.check=!!value;
-    await this.persistCheck();
+    await this.persistCheck(true);
     if(value)void this.check(false,true);
   }
   markUpdate(){
@@ -1031,7 +1148,7 @@ module.exports=class Shuangti extends Plugin {
   }
   async check(manual=false,force=false){
     const p=this.prefs;
-    if(this.ended||this.installing)return;
+    if(this.ended||this.installing||this.unreadableSettings)return;
     if(this.checking||this.updated){
       if(manual)this.updateInfo();
       return;
@@ -1066,7 +1183,7 @@ module.exports=class Shuangti extends Plugin {
     switch(cmd.action){
       case 'theme':
         if(!['linen','ocean','night'].includes(cmd.theme))return;
-        this.prefs.theme=cmd.theme;this.chrome();await this.save();break;
+        this.prefs.theme=cmd.theme;this.chrome();await this.save({theme:cmd.theme});break;
       case 'connect':if(typeof cmd.url==='string')this.address(cmd.url);break;
       case 'local':
         if(this.meetingReturn){

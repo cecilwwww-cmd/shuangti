@@ -17,6 +17,7 @@
 .entry .entry-footer span {min-width:0;text-align:center}
 .entry-connect {margin-top:24px;text-align:center}
 .entry-connect .btn {min-height:42px;padding-inline:24px;font-size:14px}
+.entry-connect + .hint {margin-top:10px;text-align:center;line-height:1.6;text-wrap:balance}
 .entry-demo {text-align:center;color:var(--muted)}
 .entry-demo .demobar {border:0;margin-top:16px;padding:0}
 .entry-demo .btn {font-size:14px;min-height:41px;color:var(--brand)}

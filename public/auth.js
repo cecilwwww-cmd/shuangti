@@ -18,13 +18,17 @@ function entry(ctx,step,title,html,wide=false) {
   const {config}=ctx,back=step===0?'':btn('chevron-left','返回','data-return','text');
   const localGate=isAdminApp&&step===0&&embedded&&!config.demo&&invitationTarget(config).mode==='local';
   const visibleConnect=localGate||config.demo&&step<2;
+  const connectHint=visibleConnect&&!isAdminApp&&(embedded?
+    '已有账号先填机构连接码，再用原密码登录。首次注册粘贴完整邀请。':
+    '先填机构 HTTPS 地址。已有账号用原密码登录，首次注册再粘贴完整邀请。');
   const network=config.demo?'仅含虚拟师生，资料保存在本机':config.meeting?'同网演示 · 请只用临时密码和虚拟资料':config.cloudCode?'已连接机构':
     ['localhost','127.0.0.1','[::1]'].includes(location.hostname)?(localGate?'尚未连接机构':'仅限本机练习'):location.host;
   $('#app').innerHTML=`<main class="entry"><div class="entry-brand">${brand(isAdminApp?'账号与课程管理':'教师端')}<div class="inline">${config.demo?tag('本机体验'):''}${btn('help-circle','使用说明','data-help','text')}</div></div>
   <section class="login-pane ${wide?'wide':''}">
   ${isAdminApp?'':`<ol class="steps">${steps.map((s,i)=>`<li class="${step===i?'current':step>i?'past':''}" ${i===step?'aria-current="step"':''}><span>${step>i?icon('check',15):i+1}</span>${s}</li>`).join('')}</ol>`}
   <h1>${E(title)}</h1>${html}
-  ${visibleConnect?`<div class="entry-connect">${btn('network',isAdminApp?'连接机构':'我有邀请，连接机构','data-connect','primary')}${localGate?btn('monitor','仅在本机练习','data-local-practice','text'):''}</div>`:''}
+  ${visibleConnect?`<div class="entry-connect">${btn('network','连接机构','data-connect','primary')}${localGate?btn('monitor','仅在本机练习','data-local-practice','text'):''}</div>`:''}
+  ${connectHint?`<p class="hint">${E(connectHint)}</p>`:''}
   </section>
   <div class="entry-footer">${isAdminApp?'':back}${embedded&&new URLSearchParams(location.search).has('institution')?btn('monitor',config.meeting?'退出演示':'返回本机','data-local','text'):''}<span>${E(network)}</span>${visibleConnect?'':btn('network','连接机构','data-connect',stored.get('institution')?'':'text')}${embedded&&(isAdminApp||step===0)?btn('package-open','软件更新','data-release','text'):''}</div></main>`;
   $('[data-help]').onclick=()=>visit('/manual/');
@@ -38,8 +42,8 @@ function entry(ctx,step,title,html,wide=false) {
   return signal;
 }
 
-function pasteControl(){
-  return `<details class="invite-paste"><summary>${icon('clipboard-paste',16)}粘贴完整邀请</summary>
+function pasteControl(label='粘贴完整邀请'){
+  return `<details class="invite-paste"><summary>${icon('clipboard-paste',16)}${E(label)}</summary>
     <textarea rows="4" aria-label="完整邀请" autocomplete="off" spellcheck="false" autocapitalize="none"
       placeholder="把管理员私发的整条邀请粘贴到这里，自动填入账号和邀请码。"></textarea>
     <div class="error" role="alert" hidden></div>
@@ -91,11 +95,11 @@ export function chooseRole(ctx){
     return login(ctx,'admin');
   }
   const leader=teacherRoles(ctx.config).includes('leader') && (!ctx.config.demo || ctx.config.accounts?.some(u=>u.role==='leader'));
-  const signal=entry(ctx,0,ctx.config.demo?'选择体验身份':'选择你的身份',`<div class="roles${leader?' with-leader':''}">
+  const signal=entry(ctx,0,ctx.config.demo?'选择体验身份':'选择身份登录',`<div class="roles${leader?' with-leader':''}">
     <button data-role="assistant"><span class="entry-symbol">${icon('user-round',31)}</span><strong>联席老师</strong><p>收小黑板，记录答疑</p></button>
     <button data-role="lead"><span class="entry-symbol lead">${icon('presentation',31)}</span><strong>主讲老师</strong><p>看班级学情，安排任务</p></button>
     ${leader?`<button data-role="leader"><span class="entry-symbol leader">${icon('users-round',31)}</span><strong>组长</strong><p>分配学生、任务和资料</p></button>`:''}
-    </div>${ctx.config.demo?'':pasteControl()}`,true);
+    </div>${ctx.config.demo?'':pasteControl('首次注册或重置密码，粘贴完整邀请')}`,true);
   for(const b of $$('[data-role]'))b.onclick=()=>login(ctx,b.dataset.role);
   if(ctx.config.demo){
     if(leader&&embedded&&!new URLSearchParams(location.search).has('teacherTab')){
@@ -126,7 +130,7 @@ function demoLogin(ctx,role,notice) {
   const list=(ctx.config.accounts||[]).filter(a=>a.role===role);
   entry(ctx,1,ROLE[role]+'体验',`<form id="credentials" method="post" class="entry-demo">
     ${notice?`<p class="hint">${E(notice)}</p>`:''}
-    <p>点名字直接体验。正式账号请先连接机构。</p>
+    <p>点名字直接体验。${isAdminApp?'正式账号请先连接机构。':''}</p>
     <div class="demobar">${list.map((x,i)=>btn('user-round',x.name,`data-demo="${i}"`)).join('')}</div>
     <div data-error class="error" role="alert" hidden></div></form>`);
   const form=$('#credentials');
@@ -164,9 +168,22 @@ export function login(ctx,role,activate=Boolean(ctx.firstCode),notice='',invite=
     <button type="submit" class="btn primary login-submit">${setLabel}${icon('arrow-right',17)}</button>
     </fieldset></form>
     <div class="between login-links">${btn('',activate?'已有账号，去登录':isAdminApp?'首次使用或重置密码':'首次注册或重置密码','data-activate','text')}${role!=='admin'?btn('repeat-2','切换身份','data-identity','text'):''}</div>`);
-  $('[data-activate]').onclick=()=>login(ctx,role,!activate);
-  if($('[data-identity]'))$('[data-identity]').onclick=()=>chooseRole(ctx);
   const form=$('#credentials'),fields=$('[data-fields]',form);
+  $('[data-activate]').onclick=()=>{
+    if(signal.aborted||!form.isConnected||ctx.role!==role)return;
+    if(!teacherInvite)return login(ctx,role,!activate);
+    if(!sameTarget(target,invitationTarget(ctx.config)))return chooseRole(ctx);
+    // Only this same-role transition may carry a username into the new form.
+    let username;
+    try{username=accountName(form.elements.username.value);}catch{}
+    login(ctx,role,false);
+    const next=$('#credentials');
+    if(username&&next?.elements.username){
+      next.elements.username.value=username;
+      next.elements.password.focus();
+    }
+  };
+  if($('[data-identity]'))$('[data-identity]').onclick=()=>chooseRole(ctx);
   if(teacherInvite){
     const filled=$('[data-filled]',form);
     const fill=data=>{
@@ -213,6 +230,7 @@ export function login(ctx,role,activate=Boolean(ctx.firstCode),notice='',invite=
           login(ctx,role,false,activate?'已设置密码，课程暂未载入。请用新密码登录。':'课程暂未载入，请检查网络后重新登录。');
         }
       }catch(err){
+        if(err.code==='invalid_invite'&&teacherInvite)throw new Error('邀请可能已用过或已过期。已设置过密码？请点「已有账号，去登录」，用原密码登录。首次注册或重置密码时，请核对身份、账号和邀请码，必要时再请管理员重新签发。');
         if(err.code==='invalid_invite')throw new Error('请核对身份、账号和邀请码。已用过或已过期的邀请，请联系管理员重新签发。');
         if(err.status===429)throw new Error('尝试次数较多，请稍后再试。');
         if(!err.status && err.message.includes('尚未确认'))throw new Error(activate?'未能确认激活结果。恢复连接后，请先用新密码登录。':'未能连接到机构，请检查网络后再登录。');

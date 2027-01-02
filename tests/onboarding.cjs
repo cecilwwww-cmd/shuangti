@@ -220,7 +220,10 @@ async function run(){
     await type(reset,'username',username);
     await type(reset,'code',local.code);
     await confirmSecret(reset,nextSecret);await latest(reset);
-    await reset.locator('#credentials [data-error]').filter({hasText:'重新签发'}).waitFor();
+    const invalidInvite=reset.locator('#credentials [data-error]');
+    await invalidInvite.waitFor();
+    const inviteHint=await invalidInvite.innerText();
+    assert.match(inviteHint,/已有账号，去登录.*原密码.*重新签发/);
     await type(reset,'code',changed.code);
     await latest(reset);await reset.locator('#course-picker').waitFor();
     await clean(reset);
@@ -287,6 +290,64 @@ async function run(){
       return a.address===address&&a.mode==='https'&&a.code===code&&b.role==='assistant';
     }));
     await connected.close();
+
+    // A new computer already knows the institution, but has no invitation or session.
+    const fresh=await page(production,'/?obsidian=1&institution=1',cloud);
+    assert.equal(await fresh.locator('h1').innerText(),'选择身份登录');
+    assert.match(await fresh.locator('.invite-paste summary').innerText(),/首次注册.*重置密码.*粘贴完整邀请/);
+    await fresh.click('[data-role=lead]');
+    assert.equal(await fresh.locator('[name=code],[name=again],.invite-paste').count(),0);
+    await type(fresh,'username','fixture.lead');await type(fresh,'password',secret);
+    const beforeLogin=posts.length;
+    const [loginRequest]=await Promise.all([
+      fresh.waitForRequest(r=>r.method()==='POST'&&/\/api\/(?:login|activate)$/.test(r.url())),
+      latest(fresh)
+    ]);
+    await fresh.locator('#course-picker').waitFor();
+    assert.deepEqual(posts.slice(beforeLogin),[production.url+'/api/login']);
+    assert.deepEqual(Object.keys(loginRequest.postDataJSON()).sort(),['password','role','username']);
+    await clean(fresh);
+    await fresh.close();
+
+    // Even a used invitation opens registration. The error must not identify the account.
+    const used=await page(production,'/?obsidian=1&institution=1',cloud);
+    assert.equal(await dispatch(used,'st-invitation',{text:lead.text}),true);
+    const rejected=used.locator('#credentials [data-error]');
+    await confirmSecret(used,nextSecret);
+    await latest(used);await rejected.waitFor();
+    assert.equal(await rejected.innerText(),inviteHint);
+    await type(used,'username','fixture.unknown');
+    await latest(used);await rejected.waitFor();
+    assert.equal(await rejected.innerText(),inviteHint);
+    const beforeSwitch=posts.length;
+    const previousForm=await used.locator('#credentials').elementHandle();
+    const switchMode=used.locator('[data-activate]'),account=used.locator('[name=username]');
+    assert.equal(await switchMode.innerText(),'已有账号，去登录');
+    await switchMode.click();
+    assert.equal(await account.inputValue(),'fixture.unknown','仅沿用本次输入的账号');
+    assert.ok(await previousForm.evaluate(form=>[...form.querySelectorAll('input,textarea')].every(el=>!el.value)));
+    await previousForm.dispose();
+    assert.equal(await used.locator('[name=code],[name=again],textarea').count(),0);
+    assert.equal(await used.locator('[name=password]').inputValue(),'');
+    assert.ok(await used.evaluate(()=>!JSON.stringify([location.href,sessionStorage,localStorage,document.body.innerHTML]).includes('fixture.unknown')));
+    await clean(used);
+    await command(used,used.locator('[data-connect]'),{action:'connect',url:''});
+    assert.equal(await account.inputValue(),'','更换机构时清空账号');
+    await switchMode.click();await type(used,'username','bad name');await switchMode.click();
+    assert.equal(await account.inputValue(),'','无效账号不沿用');
+    await switchMode.click();await type(used,'username',' Fixture.Lead ');await switchMode.click();
+    assert.equal(await account.inputValue(),'fixture.lead');
+    await used.click('[data-identity]');await used.click('[data-role=assistant]');
+    assert.equal(await account.inputValue(),'','切换身份后清空账号');
+    await used.click('[data-identity]');await paste(used,lead.text);
+    await switchMode.click();
+    assert.equal(await account.inputValue(),'fixture.lead');
+    assert.equal(posts.length,beforeSwitch,'切换登录时不能自动提交');
+    await type(used,'password',secret);await latest(used);
+    await used.locator('#course-picker').waitFor();
+    assert.deepEqual(posts.slice(beforeSwitch),[production.url+'/api/login']);
+    await clean(used);await used.close();
+
     await cloudAdmin.locator('tr',{hasText:'fixture.lead'}).locator('[data-ad=staff]').click();
     await dialog(cloudAdmin).locator('[data-ad=reissue]').click();
     await submit(cloudAdmin);
@@ -336,14 +397,27 @@ async function run(){
       await admin.locator('tr',{hasText:'测试学员'}).filter({hasText:'示例组长'}).waitFor();
     }
 
+    const web=await page(demo);
+    assert.equal(await web.locator('[data-connect]').innerText(),'连接机构');
+    assert.match(await web.locator('.entry-connect + .hint').innerText(),/HTTPS 地址.*原密码.*首次注册/);
+    assert.doesNotMatch(await web.locator('.entry').innerText(),/机构连接码/);
+    await web.click('[data-connect]');
+    await dialog(web).locator('[name=address][type=url]').waitFor();
+    await web.close();
     const preview=await page(demo,'/?obsidian=1');
-    await preview.click('[data-connect]');
-    assert.ok(channel.some(t=>t.includes('"action":"connect"')));
+    const connect=preview.locator('.entry-connect [data-connect].primary');
+    assert.equal(await connect.innerText(),'连接机构');
+    assert.match(await preview.locator('.entry-connect + .hint').innerText(),/已有账号.*机构连接码.*原密码.*首次注册.*粘贴完整邀请/);
+    await preview.setViewportSize({width:360,height:760});
+    assert.ok(await preview.locator('.entry').evaluate(el=>el.scrollWidth<=el.clientWidth));
+    await command(preview,connect,{action:'connect',url:''});
     const demoStart=posts.length;
     assert.equal(await dispatch(preview,'st-invitation',{text:lead.text}),false,'示例库不能接收正式机构邀请');
     assert.equal(await dispatch(preview,'st-invitation',{text:legacyLocal}),false,'示例库不能接收本机练习邀请');
     await preview.click('[data-role=assistant]');
     assert.equal(await preview.locator('input,textarea,[data-activate]').count(),0);
+    assert.equal(await connect.innerText(),'连接机构');
+    assert.match(await preview.locator('.entry-connect + .hint').innerText(),/已有账号.*原密码/);
     assert.equal(posts.length,demoStart);
     await preview.locator('[data-demo]').first().click();
     await preview.locator('#course-picker').waitFor();

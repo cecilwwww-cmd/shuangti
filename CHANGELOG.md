@@ -1,3 +1,25 @@
+# 双提工作台正式版 v2.1.4
+
+[官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.4/shuangti-manual-v2.1.4.pdf)
+
+2027-01-02（北京时间）
+
+- 【调整】原仓库已连接机构时，更新或重开教师端后选身份，用原账号和密码登录，无需再填邀请码。
+- 【调整】本机体验页的按钮改为「连接机构」。已有账号只填机构连接码，首次注册或重置密码才粘贴完整邀请。
+- 【修复】旧窗口检查更新时，不再用过时的设置覆盖已保存的机构连接。
+
+## 如何更新
+
+在原 Obsidian 仓库保存工作，点「软件更新 → 更新」。首页没打开时，按 Ctrl + P（Mac 用 ⌘ + P）搜索「软件更新」。教师端 v2.1.0-beta.2 起、主控台 v2.1.0 起支持直接更新。更早的同步版请看[旧仓库升级步骤](https://cecilwwww-cmd.github.io/shuangti/guide/#update)。不要用新 ZIP 覆盖旧仓库。
+
+更新会保留原仓库已保存的机构连接。主控台仍用原管理员账号登录，无需重新开通机构。本次无需重装服务器。已开通的教师入口继续使用，尚未开通的机构可按 [v2.1.3 教师入口说明](https://github.com/cecilwwww-cmd/shuangti/tree/v2.1.3/deploy/teacher)开通一次。
+
+## 更新后仍看到本机体验
+
+如果新装了教师端，或原仓库已丢失机构连接，点「连接机构」，只粘贴机构连接码。确认连接后选原身份，用原账号和密码登录。原来使用 HTTPS 地址的机构仍填原地址。已有账号无需重新注册，也不用重发邀请。[查看登录步骤](https://cecilwwww-cmd.github.io/shuangti/guide/#start/connect)
+
+本机体验账号不能登录正式机构。「仅限本机联调」邀请从未在正式机构生效，升级也不会把本机账号或资料转入机构。要首次注册或重置密码，请管理员从已连接机构的主控台私发完整正式邀请。
+
 # 双提工作台正式版 v2.1.3
 
 [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.3/shuangti-manual-v2.1.3.pdf)

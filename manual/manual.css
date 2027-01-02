@@ -542,5 +542,8 @@ mark { color:var(--mark); background:var(--highlight) }
     align-items:center;
   }
   .book-mode #reading #changelog h2 { margin-bottom:0 }
-  .book-mode #reading #changelog ul.log-items { grid-column:1 / -1; margin-block:3px }
+  .book-mode #reading #changelog ul.log-items { grid-column:1 / -1; margin-block:2px }
+  .book-mode #reading #changelog section { margin-top:4px; padding-top:4px }
+  .book-mode #reading #changelog .log-items li { line-height:1.34 }
+  .book-mode #reading #changelog .log-items li+li { margin-top:1px }
 }

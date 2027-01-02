@@ -9,6 +9,33 @@ function clearCredentials(){
   if(filled)filled.hidden=true;
   for(const field of $$('.entry input,.entry textarea'))if(!field.readOnly)field.value='';
 }
+export function passwordField(name,label,attributes){
+  const id='st-password-'+E(name);
+  return `<div class="field"><label for="${id}">${E(label)}</label><div class="password-control">
+    <input id="${id}" type="password" name="${E(name)}" spellcheck="false" autocapitalize="none" autocorrect="off" ${attributes}>
+    <button type="button" data-password-toggle="${E(name)}" aria-controls="${id}" aria-label="显示密码">${icon('eye',18)}</button>
+  </div></div>`;
+}
+export function setupPasswordFields(root){
+  const form=root.matches('form')?root:$('form',root);
+  for(const button of $$('[data-password-toggle]',form)){
+    const input=form.elements[button.dataset.passwordToggle];
+    const label=input.labels[0].textContent.replace('再次输入','确认').replace('设置','新');
+    const display=visible=>{
+      input.type=visible?'text':'password';
+      button.title=(visible?'隐藏':'显示')+label;
+      button.setAttribute('aria-label',button.title);
+      button.setAttribute('aria-pressed',String(visible));
+      button.innerHTML=icon(visible?'eye-off':'eye',18);
+    };
+    display(false);
+    button.onclick=()=>display(input.type==='password');
+    const hide=()=>{if(input.type!=='password')display(false);};
+    form.addEventListener('reset',hide);
+    form.addEventListener('submit',hide);
+  }
+  if(root.matches('dialog'))root.addEventListener('close',()=>form.reset(),{once:true});
+}
 function entry(ctx,step,title,html,wide=false) {
   currentEntry?.abort();
   clearCredentials();
@@ -150,9 +177,11 @@ function demoLogin(ctx,role,notice) {
 export function login(ctx,role,activate=Boolean(ctx.firstCode),notice='',invite=null){
   if(isAdminApp?role!=='admin':!teacherRoles(ctx.config).includes(role))return chooseRole(ctx);
   ctx.role=role;
-  const target=invitationTarget(ctx.config);
+  const config=ctx.config,target=invitationTarget(config);
   if(target.mode==='demo')return demoLogin(ctx,role,notice);
   const bootstrap=isAdminApp&&activate&&!!ctx.firstCode,teacherInvite=activate&&!isAdminApp;
+  const canRemember=ctx.canRemember===true&&embedded&&!isAdminApp&&!config.meeting&&
+    target.mode==='cloud'&&target.cloudCode.startsWith('STC1-');
   const title=activate?(isAdminApp?'开通主控台':ROLE[role]+'注册'):ROLE[role]+'登录';
   const setLabel=activate?'激活并登录':'登录';
   const signal=entry(ctx,1,title,`<form id="credentials" method="post" autocomplete="off">
@@ -162,13 +191,31 @@ export function login(ctx,role,activate=Boolean(ctx.firstCode),notice='',invite=
     <fieldset data-fields>
     ${formField('username','账号',bootstrap?'admin':'',(bootstrap?'readonly ':'')+'required minlength="2" maxlength="48" placeholder="机构分配的账号" autocomplete="username" autocapitalize="none" spellcheck="false"')}
     ${activate&&!bootstrap?formField('code','一次性邀请码','','required autocomplete="one-time-code" spellcheck="false" autocapitalize="none" placeholder="管理员提供的 30 位邀请码"','password'):''}
-    ${formField('password',activate?'设置密码':'密码','',activate?'required minlength="10" maxlength="128" placeholder="10 至 128 个字符" autocomplete="new-password"':'required autocomplete="current-password" placeholder="输入密码"','password')}
-    ${activate?formField('again','再次输入密码','','required autocomplete="new-password" minlength="10" maxlength="128" placeholder="再输入一次新密码"','password'):''}
+    ${passwordField('password',activate?'设置密码':'密码',activate?'required minlength="10" maxlength="128" placeholder="10 至 128 个字符" autocomplete="new-password"':'required autocomplete="current-password" placeholder="输入密码"')}
+    ${activate?passwordField('again','再次输入密码','required autocomplete="new-password" minlength="10" maxlength="128" placeholder="再输入一次新密码"'):''}
+    ${canRemember?`<div class="login-remember">
+      <label class="tickline"><input type="checkbox" data-remember autocomplete="off" aria-describedby="remember-warning">在这台电脑上保持登录</label>
+      <button type="button" data-remember-info aria-expanded="false" aria-controls="remember-info" aria-label="保持登录说明">${icon('info',16)}</button>
+      <small id="remember-warning">30 天 · 共用电脑请勿勾选</small>
+      <p class="hint" id="remember-info" hidden>勾选后，账号和密码会加密保存在这台电脑上。请确认同一仓库的所有插件都可信。</p>
+    </div>`:''}
     <div data-error class="error" role="alert" hidden></div>
     <button type="submit" class="btn primary login-submit">${setLabel}${icon('arrow-right',17)}</button>
     </fieldset></form>
     <div class="between login-links">${btn('',activate?'已有账号，去登录':isAdminApp?'首次使用或重置密码':'首次注册或重置密码','data-activate','text')}${role!=='admin'?btn('repeat-2','切换身份','data-identity','text'):''}</div>`);
   const form=$('#credentials'),fields=$('[data-fields]',form);
+  setupPasswordFields(form);
+  // A pagehide or institution change clears the form even before the view detaches.
+  let revision=0;
+  form.addEventListener('reset',()=>revision++);
+  const rememberBox=$('[data-remember]',form);
+  if(rememberBox){
+    const toggle=$('[data-remember-info]',form),info=$('#remember-info',form);
+    toggle.onclick=()=>{
+      info.hidden=!info.hidden;
+      toggle.setAttribute('aria-expanded',String(!info.hidden));
+    };
+  }
   $('[data-activate]').onclick=()=>{
     if(signal.aborted||!form.isConnected||ctx.role!==role)return;
     if(!teacherInvite)return login(ctx,role,!activate);
@@ -208,6 +255,9 @@ export function login(ctx,role,activate=Boolean(ctx.firstCode),notice='',invite=
         if(form.elements.again.value!==password)throw new Error('两次输入的密码不一致。请再输入一次新密码。');
       }
       const submit=$('[type=submit]',form),buttons=$$('.entry button:not([type=submit])');
+      const remember=!!rememberBox?.checked;
+      const started=revision;
+      const current=()=>revision===started&&!signal.aborted&&form.isConnected&&ctx.role===role;
       const previous=submit.innerHTML;
       fields.disabled=true;
       for(const button of buttons)button.disabled=true;
@@ -215,13 +265,25 @@ export function login(ctx,role,activate=Boolean(ctx.firstCode),notice='',invite=
       try{
         // A local port may be reused by a different institution or the demo
         // after restart. Confirm its identity before sending any secret.
-        const config=await ctx.api('/api/config'),latest=invitationTarget(config);
-        if(role==='leader'&&!teacherRoles(config).includes(role))throw new Error('当前机构未开通组长身份，请联系管理员。');
-        if(!sameTarget(latest,target) || latest.mode==='demo' || ctx.role!==role || !form.isConnected){
+        const live=await ctx.api('/api/config'),latest=invitationTarget(live);
+        if(!current())return;
+        if(role==='leader'&&!teacherRoles(live).includes(role))throw new Error('当前机构未开通组长身份，请联系管理员。');
+        if(!sameTarget(latest,target)||latest.mode==='demo'||(rememberBox&&live.meeting)){
           clearCredentials();
           throw new Error('当前机构已切换。请重新连接后再登录。');
         }
         const {me}=await ctx.api(activate?'/api/activate':'/api/login',{username,password,role,...(activate?{code}:{})});
+        if(!current())return;
+        if(rememberBox&&ctx.canRemember===true&&ctx.rememberLogin){
+          if(!me?.id||me.role!==role||(me.username!=null&&String(me.username).toLowerCase()!==username)||
+            ctx.config!==config||config.meeting||!sameTarget(target,invitationTarget(config))){
+            clearCredentials();
+            throw new Error('机构或登录身份已切换，请重新连接后再登录。');
+          }
+          try{await ctx.rememberLogin?.({role,username,password,remember,userId:me.id});}
+          catch{toast('未能更新这台电脑的登录设置。');}
+          if(!current())return;
+        }
         if(bootstrap)hostCommand('activated');
         ctx.firstCode=null;
         form.reset();

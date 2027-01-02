@@ -7,9 +7,9 @@ const {pathToFileURL}=require('node:url');
 
 // Use the real contact, roster and HTML helpers. Only dialogs and lesson labels
 // are replaced so that we can submit forms directly to a recording API.
-globalThis.document={body:{dataset:{}}};
+globalThis.document={body:{dataset:{},append(){}},createElement:()=>({remove(){}}),querySelector:()=>null};
 globalThis.location={search:''};
-globalThis.window={};
+globalThis.window=new EventTarget();
 const base=pathToFileURL(require.resolve('../public/base.js')).href;
 const asModule=source=>({url:'data:text/javascript,'+encodeURIComponent(source),shortCircuit:true});
 const hooks=registerHooks({resolve(specifier,context,next){
@@ -61,7 +61,11 @@ function fixture(role='lead',classId='A'){
   return {role,classId,canSend:true,params:{},settings:{},sent:[],
     state:{me:{id:'me',role},term:{id:'term'},users,students,records:[],tasks:[],messages:[],
       classes:['A','B','C'].map(id=>({id,name:id+' 班'}))},
-    async api(url,body){this.sent.push({url,body});},async refresh(){}};
+    async api(url,body){
+      if(url.startsWith('/api/state?'))return this.state;
+      this.sent.push({url,body});
+      if(url==='/api/messages')return {messages:body.toIds.map(toId=>({fromId:this.state.me.id,toId,termId:body.termId}))};
+    },async refresh(){},syncSoon(){}};
 }
 const ids=(ctx,role)=>teachingScope(ctx,role).people.map(u=>u.id);
 

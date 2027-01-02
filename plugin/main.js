@@ -1,5 +1,5 @@
 'use strict';
-const {Plugin,ItemView,Modal,Notice,PluginSettingTab,Setting,setIcon,requestUrl}=require('obsidian');
+const {Plugin,ItemView,Modal,Notice,PluginSettingTab,Setting,setIcon,requestUrl,requireApiVersion}=require('obsidian');
 const fs=require('node:fs');
 const path=require('node:path');
 const {spawn}=require('node:child_process');
@@ -322,6 +322,58 @@ function deliverToPage(web,pageURL,name,detail,ack=true){
   })(${data})`);
 }
 
+// A webview has no Node or secret-store access. Keep credentials out of
+// host commands, navigation, notices and the generated JavaScript itself.
+// A fresh invocation is valid only for the verified channel that opened it.
+function deviceBridge(p,web,url,channel,code,partition,current){
+  // The startup script consumes the one-use theme preference via replaceState.
+  const clean=new URL(url.href);clean.searchParams.delete('theme');
+  const origin=url.origin;
+  const live=()=>current()&&!p.changing&&!p.control&&!p.meetingReturn&&
+    p.partition===partition&&p.channel===channel&&channel.state==='ready'&&
+    p.prefs.cloudCode===code&&p.prefs.origin===origin&&web.getURL()===clean.href;
+  let canResume=true;
+  return async cmd=>{
+    const {id,op}=cmd;
+    if(typeof id!=='string'||!/^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/.test(id)||
+       !['resume','save','forget'].includes(op)||!live())return;
+    const reply=data=>live()&&deliverToPage(web,url.href,'st-device-result',{id,...data},false);
+    if(op==='resume'&&!canResume)return reply({ok:false});
+    canResume=false;
+    // End before the guest abandons its 4.5 s wait. A late IPC response
+    // must never re-enable a login after a timeout, logout or vault change.
+    const started=Date.now(),request=p.loginRequest={};
+    const valid=()=>{
+      const age=Date.now()-started;
+      return age>=0&&age<4000&&p.loginRequest===request&&live();
+    };
+    try{
+      if(op==='resume'){
+        if(p.pending&&p.pending.expires>Date.now())return reply({ok:true});
+        const saved=p.loginStore.read(code);
+        if(!saved)return reply({ok:true});
+        void p.rememberSchool?.(origin);
+        const ticket=await channel.stageLogin(saved);
+        if(!valid())return reply({ok:false});
+        return reply({ok:true,ticket,userId:saved.userId,role:saved.role,termId:saved.termId||''});
+      }
+      if(op==='save'){
+        // Only the matching, still-open form can complete this one-use handoff.
+        const record=await web.executeJavaScript(`(()=>{
+          if(location.href!==${JSON.stringify(clean.href)})return null;
+          const detail={id:${JSON.stringify(id)}};
+          window.dispatchEvent(new CustomEvent('st-device-collect',{detail}));
+          return detail.value||null;
+        })()`);
+        if(!valid()||record?.remember!==true)return reply({ok:false});
+        const {role,username,password,userId}=record;
+        p.loginStore.save(code,{role,username,password,userId},true);
+      }else p.loginStore.clear();
+      return reply({ok:true});
+    }catch{return reply({ok:false});}
+  };
+}
+
 class UpdateCenter extends Modal {
   constructor(host){
     super(host.app);
@@ -354,7 +406,7 @@ class UpdateCenter extends Modal {
     const status=box.createEl('h3');
     if(p.updated) {
       status.setText('已安装 v'+p.updated);
-      box.createEl('p',{text:'正在重新载入工作台，稍后请重新登录。若没有自动载入，可点下方按钮。'});
+      box.createEl('p',{text:'正在重新载入工作台。若没有自动载入，可点下方按钮。'});
       button(box,'重新载入',()=>p.reloadAfterUpdate(),'mod-cta');
       return;
     }
@@ -649,6 +701,11 @@ class WorkPage extends ItemView {
       if(p.prefs.origin)url.searchParams.set('institution','1');
       if(p.meetingReturn)url.searchParams.set('meeting','1');
       if(this.teacherTab)url.searchParams.set('teacherTab','1');
+      const device=!this.teacherTab&&!this.admin&&!p.control&&!p.meetingReturn&&
+        p.channel?.state==='ready'&&typeof p.channel.stageLogin==='function'&&
+        p.prefs.origin===origin&&/^http:\/\/127\.0\.0\.1:\d+$/.test(origin)&&
+        /^STC1-[\w-]{56}$/.test(p.prefs.cloudCode)&&p.loginStore?.available;
+      if(device)url.searchParams.set('deviceLogin','1');
       if(this.practice&&!p.control&&!p.channel&&!p.prefs.origin)url.searchParams.set('practice',this.practice);
       const doc=this.contentEl.ownerDocument;
       const web=doc.createElement('webview');
@@ -657,6 +714,7 @@ class WorkPage extends ItemView {
       web.setAttribute('webpreferences','contextIsolation=yes,sandbox=yes,nodeIntegration=no,webSecurity=yes');
       web.setAttribute('title',this.getDisplayText());
       const current=()=>web===this.web&&gen===this.generation&&!p.ended;
+      const deviceRequest=device?deviceBridge(p,web,url,p.channel,p.prefs.cloudCode,p.partition,current):null;
       let committed=false;
       const failed=(kind,code)=>{if(current())this.failedPage(origin,kind,code);};
       const trusted=value=>{try{const u=new URL(value);return u.origin===origin&&u.pathname===url.pathname;}catch{return false;}};
@@ -692,6 +750,10 @@ class WorkPage extends ItemView {
           if(!trusted(web.getURL()))return;
           const cmd=JSON.parse(e.message.slice('shuangti-host:'.length));
           if(!cmd||typeof cmd.action!=='string')return;
+          if(cmd.action==='device-login'){
+            if(deviceRequest)void deviceRequest(cmd).catch(()=>{});
+            return;
+          }
           if(cmd.action==='bootstrap-ready'){
             if(this.admin&&!p.prefs.origin&&!p.channel&&p.firstCode){
               void deliverToPage(web,url.href,'st-bootstrap',{code:p.firstCode}).catch(()=>{
@@ -761,6 +823,14 @@ class ConfigTab extends PluginSettingTab {
     }
     if(p.control&&!p.prefs.origin&&!p.channel)new Setting(el).setName('本机练习').setDesc('查看这台电脑上的资料，或用独立标签练习登录。跨电脑协作请先连接机构。')
       .addButton(b=>b.setButtonText('打开教师端').onClick(()=>p.teacherWindow()));
+    if(!p.control&&p.loginStore?.hasSaved){
+      new Setting(el).setName('保持登录').setDesc('清除后，下次打开这个仓库需输入账号和密码。不会删除档案。')
+        .addButton(b=>b.setButtonText('清除保持登录').onClick(()=>{
+          p.loginRequest=null;
+          try{p.loginStore.clear();new Notice('已清除这台电脑保存的登录。');this.display();}
+          catch{new Notice('未能确认清除，请检查 Obsidian 的凭据存储后重试。');}
+        }));
+    }
     new Setting(el).setName('接收更新提醒').setDesc('启动时检查，运行时每 6 小时检查。只读取公开的版本信息。')
       .addToggle(t=>t.setValue(p.prefs.automaticUpdates).onChange(value=>p.toggleChecks(value)));
     new Setting(el).setName('当前版本 v'+p.manifest.version).addButton(b=>b.setButtonText('检查更新').onClick(()=>p.check(true)));
@@ -775,6 +845,14 @@ module.exports=class Shuangti extends Plugin {
     const spec=JSON.parse(fs.readFileSync(path.join(this.folder,'flavor.json'),'utf8'));
     this.control=spec.edition==='control';
     this.platform=spec.platform;
+    this.loginStore=null;
+    if(!this.control&&typeof requireApiVersion==='function'){
+      try{
+        this.loginStore=require(path.join(this.folder,'server','device-login.cjs')).createLoginStore({
+          app:this.app,requireApiVersion,platform:process.platform,vaultRoot:this.vaultRoot
+        });
+      }catch{/* Without the desktop secret store, sign in manually as before. */}
+    }
     this.releases=require(path.join(this.folder,'updates.cjs'));
     this.upgrade=require(path.join(this.folder,'upgrade.cjs'));
     this.partition='shuangti-'+randomUUID();
@@ -912,8 +990,8 @@ module.exports=class Shuangti extends Plugin {
     }
     await w.revealLeaf(leaf);this.chrome();
   }
-  // The host storage is local to this Obsidian vault. Keep only an institution
-  // locator (host + public pin), never an invitation, account, role or session.
+  // This vault-local bookmark contains only the institution locator. Any
+  // opt-in login uses a separate encrypted record and a device-bound key.
   lastSchool(){
     try{
       const code=this.app.loadLocalStorage?.(LAST_SCHOOL);
@@ -1052,6 +1130,11 @@ module.exports=class Shuangti extends Plugin {
     finally{this.changing=false;}
     this.channel?.shutdown();
     this.meetingReturn=meetingReturn;
+    this.loginRequest=null;
+    if(this.loginStore&&!transient&&(invitation||!cloudCode||cloudCode!==(prior?.cloudCode||before.cloudCode))&&this.loginStore.hasSaved){
+      try{this.loginStore.clear();}
+      catch{new Notice('请在 Obsidian 的双提设置中检查并清除旧登录。');}
+    }
     Object.assign(this.prefs,target);
     if(!transient){
       this.migratingPilot=null;

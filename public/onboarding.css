@@ -24,6 +24,23 @@
 .entry-demo + .entry-connect {border-top:1px solid var(--rule);padding-top:21px}
 .entry .login-links {flex-wrap:wrap}
 .entry .login-links .btn {min-height:36px}
+.password-control {position:relative}
+.password-control input {padding-right:46px}
+.password-control input::-ms-reveal {display:none}
+.password-control button {
+  position:absolute;inset:3px 3px 3px auto;display:grid;place-items:center;
+  width:37px;border-radius:9px;color:var(--muted)
+}
+.password-control button:is(:hover,:focus-visible,[aria-pressed=true]) {color:var(--brand);background:var(--soft)}
+.login-remember {display:flex;align-items:center;flex-wrap:wrap;gap:2px 4px;margin-top:15px;font-size:14px}
+.login-remember label {cursor:pointer;gap:7px;min-height:26px}
+.login-remember button {display:grid;place-items:center;width:26px;height:26px;color:var(--muted);border-radius:50%}
+.login-remember button:is(:hover,:focus-visible,[aria-expanded=true]) {color:var(--brand);background:var(--soft)}
+.login-remember small {white-space:nowrap}
+.login-remember p {width:100%;line-height:1.6;padding:6px 0 0 24px}
+@media (max-width:410px) {
+  .login-remember small {width:100%;padding-left:24px}
+}
 .entry .invite-paste {color:var(--ink);margin-top:20px}
 .entry .invite-paste summary {
   display:flex;align-items:center;justify-content:center;gap:7px;

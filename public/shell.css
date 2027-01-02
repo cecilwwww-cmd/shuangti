@@ -120,6 +120,11 @@ button:not(:disabled):active{transform:translateY(1px)}
 .quick-search{justify-content:flex-start;width:clamp(111px,11vw,178px);color:var(--muted)}
 .toolbar select{width:clamp(112px,9vw,155px);text-overflow:ellipsis}
 .toolbar .btn.copilot{box-shadow:var(--shadow);color:var(--brand)}
+.sync-control{display:inline-flex;align-items:center;position:relative;flex:none}
+.sync-control #net{color:var(--muted);font-size:12px;white-space:nowrap}
+@media(max-width:1080px){
+  .sync-control #net{position:absolute;right:1px;top:2px;width:7px;height:7px;border-radius:50%;overflow:hidden;background:var(--muted);pointer-events:none}
+}
 .inbox-button{position:relative}.dot{position:absolute;width:8px;height:8px;background:#dd5834;top:3px;right:3px;border:1px solid white;border-radius:50%}
 #scroll{min-height:0;overflow:auto;flex:1;overscroll-behavior:contain;scrollbar-gutter:stable}
 #page{width:min(1140px,100%);margin:0 auto;padding:26px 22px 46px}

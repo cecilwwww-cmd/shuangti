@@ -27,6 +27,7 @@ async function page({role='leader',embedded=false,fail=false}={}){
   document.documentElement={dataset:{}};
   const sandbox=vm.createContext({
     window,document,Notification,CustomEvent,Event,URLSearchParams,URL,AbortController,crypto,
+    hasQueuedMessages:()=>false,clearQueuedMessages:noop,
     location:new URL('https://fixture.invalid/'),APP:'双提工作台',embedded,isAdminApp:false,
     setTimeout,clearTimeout,setInterval:noop,clearInterval:noop,EventSource:class{close(){}},
     sessionStorage:{getItem:()=>JSON.stringify({role,who:mine,term:course}),setItem:noop,removeItem:noop},

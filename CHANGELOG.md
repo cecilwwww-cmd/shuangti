@@ -1,3 +1,30 @@
+# 双提工作台正式版 v2.1.5
+
+[官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.5/shuangti-manual-v2.1.5.pdf)
+
+2027-01-02（北京时间）
+
+- 【新增】机构教师端可勾选「在这台电脑上保持登录」，重开 Obsidian 后可继续使用，最长 30 天。共用电脑请勿勾选。
+- 【新增】登录、注册或修改密码时，点密码框旁的眼睛可显示或隐藏密码。
+- 【调整】短暂断线时，发件箱在当前会话保留待发送的消息，恢复连接后自动重试。
+- 【修复】减少网络短暂波动引起的反复重连，持续断网时仍会提示。
+
+## 如何更新
+
+保存工作，确认消息已发出，在原 Obsidian 仓库点「软件更新 → 更新」。首页没打开时，按 Ctrl + P（Mac 用 ⌘ + P）搜索「软件更新」。教师端 v2.1.0-beta.2 起、主控台 v2.1.0 起支持直接更新。更早的同步版请看[旧仓库升级步骤](https://cecilwwww-cmd.github.io/shuangti/guide/#update)。不要用新 ZIP 覆盖旧仓库。
+
+本次无需重装服务器。原机构连接和已开通的教师入口继续使用。尚未开通的机构可按 [v2.1.3 教师入口说明](https://github.com/cecilwwww-cmd/shuangti/tree/v2.1.3/deploy/teacher)开通一次。
+
+## 怎样保持登录
+
+在 Windows 或 Mac 上用 Obsidian 1.11.5 或更高版本打开教师端。用正式机构连接码接入后，在主窗口登录或注册时可自行勾选。勾选前请确认电脑只供本人使用，仓库里的插件都可信。主控台、演示、纯网页和手填 HTTPS 地址均不提供此项。
+
+账号和密码在本机加密保存。点「退出登录」或修改密码会清除本机保存的登录信息。失效后请重新登录。[查看登录设置](https://cecilwwww-cmd.github.io/shuangti/guide/#settings/remember)
+
+## 发消息时断线怎么办
+
+请保持工作台打开，在「消息」的「发件箱」查看进度，不必另发一条。退出登录、切换课程或关闭工作台前，先到「已发送」核对。关掉工作台后不会继续补发。[查看消息说明](https://cecilwwww-cmd.github.io/shuangti/guide/#inbox/pending)
+
 # 双提工作台正式版 v2.1.4
 
 [官网](https://cecilwwww-cmd.github.io/shuangti/) · [下载与安装](https://cecilwwww-cmd.github.io/shuangti/download/) · [在线手册](https://cecilwwww-cmd.github.io/shuangti/guide/) · [下载 PDF](https://github.com/cecilwwww-cmd/shuangti/releases/download/v2.1.4/shuangti-manual-v2.1.4.pdf)

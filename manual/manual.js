@@ -511,8 +511,26 @@
     const body = page.sections.map(s=>`<section id="${page.slug}/${s.id}">
         <h2><a href="#${page.slug}/${s.id}">${s.title}</a></h2>
         ${s.html}</section>`).join('')
-    return `<article id="${page.slug}">${meta}<h1>${page.title}</h1>
+    return `<article id="${page.sheet || page.slug}">${meta}<h1>${page.title}</h1>
       <div class="lead">${page.lead}</div>${body}</article>`
+  }
+  // 只在整册里分页。分界版本归入下一页，原有的 changelog/版本号 链接不变。
+  function bookletSheets(page) {
+    if (page.slug !== 'changelog') return [page]
+    const breaks = new Map([['v2-1-0', '早期版本']])
+    const sheets = []
+    for (const section of page.sections) {
+      const label = breaks.get(section.id)
+      if (!sheets.length || label) {
+        const first = !sheets.length
+        sheets.push({...page, sections:[],
+          sheet:first ? 'changelog-recent' : 'changelog-'+section.id,
+          title:page.title+' · '+(label || '最近版本'),
+          lead:first ? page.lead : '<p>这里保留了当时的操作说明。现在安装或升级，请看<a href="#update">软件更新</a>。</p>'})
+      }
+      sheets.at(-1).sections.push(section)
+    }
+    return sheets.length > 1 ? sheets : [page]
   }
   const printAll = () => {
     const link = new URL(guide,location.href)
@@ -522,16 +540,21 @@
   function renderBooklet() {
     document.body.classList.add('book-mode')
     document.title = '双提工作台使用手册'
+    const chapters = pages.map(bookletSheets)
+    const contents = chapters.flat()
     const heading = `<div class="cover">
       <img src="${prefix}mark.svg" alt="" width="72" height="72">
       <h1>双提工作台<br>使用手册</h1>
       <p>联席老师、主讲老师、组长和机构管理员</p>
       <p>${esc(editionLabel)}　适用于 Obsidian 桌面版</p>
       <div class="print-toc">${groups.map(g=>`<div><h2>${g}</h2>
-        ${pages.filter(page=>page.group===g).map(page=>`<a href="#${page.slug}">${page.title}</a>`).join('')}</div>`).join('')}
+        ${contents.filter(page=>page.group===g).map(page=>`<a href="#${page.sheet || page.slug}">${page.title}</a>`).join('')}</div>`).join('')}
       </div></div>`
     reading.innerHTML = `<div class="print-controls"><a href="${guide}">${icon('prev')}回到说明书</a><button id="print-all" class="grab">${icon('print')}打印整册或存为 PDF</button></div>`+
-      heading + pages.map(page=>renderPage(page,true)).join('')
+      heading + chapters.map(sheets=>{
+        const html = sheets.map(page=>renderPage(page,true)).join('')
+        return sheets.length > 1 ? `<div id="${sheets[0].slug}">${html}</div>` : html
+      }).join('')
     const download = reading.querySelector('[data-download]')
     if (download) download.innerHTML = `<p>在<a href="https://cecilwwww-cmd.github.io/shuangti/download/">官网下载页</a>选教师端（teacher）或主控台（control）的 ZIP。</p>
       <table><thead><tr><th>系统</th><th>选择</th><th>文件名中含有</th></tr></thead><tbody>${families.map(o=>`<tr><th>${o.title}</th><td>${o.detail}</td><td><code>${o.id}</code></td></tr>`).join('')}</tbody></table>`

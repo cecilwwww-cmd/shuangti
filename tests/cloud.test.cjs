@@ -506,7 +506,7 @@ test('主控台登记和短暂断网保留会话，拒绝重连时换端口，�
   child.emit('message',{type:'reconnecting'});
   child.ready();
   assert.equal(host.partition,host.pending.partition);
-  assert.equal(notices.length,2);
+  assert.equal(notices.length,0,'短时重连由工作台合并提示，不弹出两条通知');
   child.ready(51235);
   assert.equal(channel.state,'mismatch');
   assert.equal(host.prefs.origin,'');

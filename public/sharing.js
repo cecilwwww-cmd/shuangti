@@ -262,16 +262,182 @@ function selected(form){
   const ids=$$('[name=recipient]:checked',form).map(n=>n.value);
   if(!ids.length)throw new Error('请至少选择一位接收人。');return ids;
 }
+// A message lives only in the authenticated page that composed it. The server
+// retains an account's request keys for 24 hours, including multi-recipient POSTs.
+const outboxes=new WeakMap();
+const maxMessageAge=23*60*60*1000;
+export function hasQueuedMessages(ctx){return !!outboxes.get(ctx)?.items.size;}
+function currentSender(ctx,sender){
+  return sender.session===ctx.settings&&sender.role===ctx.role&&sender.role===ctx.state.me?.role&&
+    sender.id===ctx.state.me?.id&&sender.termId===ctx.state.term?.id&&ctx.canSend;
+}
+export function clearQueuedMessages(ctx){
+  const box=outboxes.get(ctx);
+  if(!box)return;
+  outboxes.delete(ctx);
+  for(const item of box.items.values())clearTimeout(item.timer);
+  box.items.clear();
+  window.removeEventListener('st-sync-restored',box.wake);
+  window.removeEventListener('beforeunload',box.warn);
+  box.badge.remove();
+  paintOutbox(ctx);
+}
+function messageBox(ctx,sender){
+  const box={sender,items:new Map(),badge:document.createElement('button')};
+  box.badge.type='button';
+  box.badge.className='btn soft message-pending';
+  box.badge.onclick=()=>ctx.go('messages',{tab:'out'});
+  document.body.append(box.badge);
+  box.warn=e=>{e.preventDefault();e.returnValue=true;};
+  box.wake=()=>{
+    for(const item of box.items.values()){
+      // A successful state check followed by another 5xx must not make a loop.
+      if(item.state!=='waiting'||item.paused||!item.network||Date.now()-item.lastWake<30000)continue;
+      item.lastWake=Date.now();
+      void deliver(ctx,box,item);
+    }
+  };
+  window.addEventListener('st-sync-restored',box.wake);
+  window.addEventListener('beforeunload',box.warn);
+  outboxes.set(ctx,box);
+  return box;
+}
+function paintOutbox(ctx){
+  const box=outboxes.get(ctx),items=box?[...box.items.values()]:[];
+  if(box){
+    const failed=items.filter(item=>item.state==='failed').length;
+    const waiting=items.some(item=>item.state==='waiting');
+    box.badge.textContent=`消息 · ${failed||items.length} 条${failed?'需核对':waiting?'待确认':'发送中'}`;
+  }
+  const panel=$('[data-message-outbox]');
+  if(!panel)return;
+  panel.hidden=!items.length;
+  panel.innerHTML=items.length?`<h2>发件箱</h2><p class="hint">待发消息仅保留在当前工作台。请保持工作台打开。</p>`+items.map(item=>{
+    const {title,toIds}=item.data,sending=item.state==='sending',id=item.key;
+    const status=sending?'正在发送':item.state==='waiting'?'暂未确认送达，将自动重试':item.reason;
+    return `<div class="message-delivery" data-message-state="${item.state}">
+      <button type="button" class="row-grow" data-view-message="${id}"><strong>${E(title)}</strong><small>${toIds.length} 位老师 · ${E(status)}</small></button>
+      ${sending?'':`<div class="inline">${item.expired?'':btn('','重试',`data-retry-message="${id}"`,'text')}${btn('','移除',`data-discard-message="${id}"`,'text')}</div>`}
+    </div>`;
+  }).join(''):'';
+}
+function removeMessage(ctx,box,item){
+  if(outboxes.get(ctx)!==box||!box.items.delete(item.key))return;
+  clearTimeout(item.timer);
+  if(box.items.size)paintOutbox(ctx);
+  else clearQueuedMessages(ctx);
+}
+function expiredMessage(item){
+  const age=Date.now()-item.created;
+  return age<0||age>=maxMessageAge;
+}
+async function deliver(ctx,box,item){
+  if(outboxes.get(ctx)!==box||!box.items.has(item.key)||item.paused||item.state==='sending')return;
+  const {sender}=box,{data,key}=item;
+  function current(){
+    if(outboxes.get(ctx)!==box||!box.items.has(key))return false;
+    if(currentSender(ctx,sender))return true;
+    clearQueuedMessages(ctx);return false;
+  }
+  if(!current())return;
+  clearTimeout(item.timer);
+  item.state='sending';paintOutbox(ctx);
+  try{
+    // Cookie identity can change in another tab. The unchanged response is
+    // granted only for the same authenticated account, term and revision.
+    const query=new URLSearchParams({termId:data.termId,knownUser:sender.id,knownVersion:ctx.state.version});
+    if(ctx.state.compact)query.set('compact','1');
+    const check=await ctx.api('/api/state?'+query,undefined,'GET',{},10000);
+    if(!current())return;
+    const state=check?.unchanged===true?ctx.state:check;
+    if(!state?.me?.id||!state.me.role||!state.term?.id||!Array.isArray(state.users)||!Array.isArray(state.students)){
+      throw Object.assign(new Error('未能核对当前账号和课程。'),{status:502});
+    }
+    if(state.me.id!==sender.id||state.me.role!==sender.role||state.term.id!==sender.termId){
+      clearQueuedMessages(ctx);toast('账号或课程已切换，已停止补发。请核对「已发送」。');ctx.syncSoon();return;
+    }
+    const allowed=new Set(teachingScope({state,role:sender.role,classId:item.classId}).people.map(p=>p.id));
+    if(state.term.archived||!data.toIds.every(id=>allowed.has(id))){
+      throw Object.assign(new Error('学期或分工已更新，请核对接收人。'),{status:403});
+    }
+    if(expiredMessage(item))throw Object.assign(new Error('超过补发时限。'),{status:409});
+    const result=await ctx.api('/api/messages',data,'POST',{'Idempotency-Key':key},10000);
+    if(!current())return;
+    const sent=result?.messages,recipients=new Set(data.toIds);
+    if(!Array.isArray(sent)||sent.length!==recipients.size||
+       !sent.every(m=>m.fromId===sender.id&&m.termId===data.termId&&recipients.delete(m.toId))){
+      throw Object.assign(new Error('回执不完整。'),{status:502});
+    }
+  }catch(err){
+    if(!current())return;
+    const status=err.status;
+    item.expired=expiredMessage(item);
+    item.network=!status||status===408;
+    if(!item.expired&&(item.network||status===429||status>=500)){
+      item.state='waiting';
+      const delay=Math.min(30000,1500*2**Math.min(item.attempts++,5));
+      item.nextAt=Date.now()+delay;
+      item.timer=setTimeout(()=>deliver(ctx,box,item),delay);
+      if(item.attempts===1)toast('消息暂未确认送达，将自动重试。可在「消息」里查看。');
+    }else{
+      item.state='failed';
+      item.reason=item.expired?'已停止补发，请核对「已发送」。':'发送失败 · '+err.message;
+      toast('消息未确认送达，请在「消息」里核对。');
+    }
+    paintOutbox(ctx);return;
+  }
+  // A subsequent refresh failure cannot turn a confirmed POST into a new send.
+  removeMessage(ctx,box,item);
+  toast(`已发送给 ${data.toIds.length} 位老师`);
+  ctx.syncSoon();
+}
+function enqueueMessage(ctx,sender,classId,data){
+  if(!currentSender(ctx,sender))throw new Error('账号或学期已切换，请重新查看。');
+  if(hasQueuedMessages(ctx)&&!currentSender(ctx,outboxes.get(ctx).sender))clearQueuedMessages(ctx);
+  const box=outboxes.get(ctx)||messageBox(ctx,sender);
+  const recipients=new Set(data.toIds);
+  for(const item of box.items.values()){
+    if(item.data.title===data.title&&item.data.body===data.body&&item.data.toIds.length===recipients.size&&
+       item.data.toIds.every(id=>recipients.has(id)))return toast('同一条消息正在发件箱中，请勿重复发送。');
+  }
+  const item={key:crypto.randomUUID(),classId,data,created:Date.now(),attempts:0,lastWake:-Infinity};
+  box.items.set(item.key,item);
+  void deliver(ctx,box,item);
+}
+function outboxAction(ctx,target){
+  const a=target.closest('[data-retry-message],[data-discard-message],[data-view-message]')?.dataset;
+  if(!a)return false;
+  const box=outboxes.get(ctx),item=box?.items.get(a.retryMessage||a.discardMessage||a.viewMessage);
+  if(!item||!currentSender(ctx,box.sender))return true;
+  if(a.retryMessage)void deliver(ctx,box,item);
+  else if(a.discardMessage){
+    // Do not race the user's decision with a timer or a recovery notification.
+    item.paused=true;clearTimeout(item.timer);
+    const confirm=ask('移除待发消息','移除后将停止补发。已经送达的消息不会撤回，请先核对「已发送」。','移除',()=>removeMessage(ctx,box,item));
+    confirm.addEventListener('close',()=>{
+      if(outboxes.get(ctx)!==box||!box.items.has(item.key))return;
+      item.paused=false;
+      if(item.state==='waiting')item.timer=setTimeout(()=>deliver(ctx,box,item),Math.max(0,item.nextAt-Date.now()));
+    },{once:true});
+  }else{
+    const {title,body,toIds}=item.data;
+    modal('待发消息',`<h3>${E(title)}</h3><small>发给 ${E(toIds.map(id=>personName(ctx.state,id,'已不可联系')).join('、'))}</small><p class="note">${E(body)}</p>`);
+  }
+  return true;
+}
 export function sendMessage(ctx,toId=''){
  if(!ctx.canSend)return;
- const {classId,people}=teachingScope(ctx),post=request(ctx,'messages');
+ const {classId,people}=teachingScope(ctx);
+ const sender={session:ctx.settings,role:ctx.role,id:ctx.state.me.id,termId:ctx.state.term.id};
  if(classId&&toId&&!people.some(u=>u.id===toId))return toast('这位老师不在当前班级，请先在顶部选择「全部班级」再回复。');
  if(classId&&!people.length)return toast('当前班级还没有可联系的联席，请先核对分工。');
  if(!people.length)return toast('当前课程还没有可联系的老师。');
- const d=modal('发消息',scopeHint(ctx,classId)+recipients(ctx,people,[toId])+formField('title','标题','','required maxlength="200" placeholder="例如，周五课前提醒"')+formField('body','消息内容','','required rows="5" maxlength="5000"','textarea'),
+ const d=modal('发消息',scopeHint(ctx,classId)+recipients(ctx,people,[toId])+formField('title','标题','','required autocomplete="off" maxlength="200" placeholder="例如，周五课前提醒"')+formField('body','消息内容','','required autocomplete="off" rows="5" maxlength="5000"','textarea'),
  {submit:'发送消息',onSubmit:async(v,form)=>{
    const toIds=selected(form);checkScope(ctx,classId,toIds);
-   await post({title:v.title,body:v.body,toIds});await ctx.refresh();toast(`已发送给 ${toIds.length} 位老师`);
+   if(!v.title||!v.body)throw new Error('请填写标题和消息内容。');
+   if(toIds.length>1000)throw new Error('每次最多选择 1000 位老师。');
+   enqueueMessage(ctx,sender,classId,Object.freeze({title:v.title,body:v.body,toIds:Object.freeze(toIds),termId:sender.termId}));
  }});
  d.dataset.composeMessage='true';
  setupRecipients(d);
@@ -281,9 +447,12 @@ export function renderMessages(ctx,page){
  const rows=s.messages.filter(m=>tab==='out'?m.fromId===mine:m.toId===mine).sort((a,b)=>b.createdAt.localeCompare(a.createdAt));
  page.innerHTML=`<div class="page-heading"><h1>消息</h1>${ctx.canSend?btn('send','发消息','data-send','primary'):''}</div>
     ${ctx.role==='lead'&&ctx.classId&&ctx.canSend?'<p class="hint">这里显示本学期全部消息。可以发给组长和当前班级的联席。</p>':''}
+    <section class="card work-panel" data-message-outbox aria-live="polite" hidden></section>
     <section class="card work-panel">${tabs([['in','收件箱',inbox.filter(m=>!m.read).length],['out','已发送']],tab)}
     <div class="inbox-list">${rows.map(m=>`<button class="taskrow" data-msg="${E(m.id)}">${avatar(personName(s,tab==='out'?m.toId:m.fromId,'管理员'))}<span class="row-grow"><strong>${E(m.title)}</strong><small>${E(tab==='out'?'发给 '+personName(s,m.toId):personName(s,m.fromId,'主控台'))}　${E(when(m.createdAt))}</small></span>${tag(m.read?'已读':'未读',m.read?'quiet':'')}${icon('chevron-right',15)}</button>`).join('')||empty('没有消息',tab==='out'?'发给老师的通知会保存在这里。':'新消息会自动出现在这里。','mail-open')}</div></section>`;
+ paintOutbox(ctx);
  page.onclick=e=>{
+   if(outboxAction(ctx,e.target))return;
    const type=e.target.closest('[data-tab]')?.dataset.tab;
    if(type)return ctx.go('messages',{tab:type});
    if(e.target.closest('[data-send]'))return sendMessage(ctx);

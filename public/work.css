@@ -279,3 +279,11 @@ dialog::backdrop{background:#16364d40}
 [data-selected-count]{font-weight:600;color:var(--brand)}
 .sheet .notice-band[data-new-feedback]{display:grid;justify-content:stretch;gap:8px;border-radius:10px;padding:14px}
 .sheet [data-new-feedback] .note{color:inherit;overflow-wrap:anywhere;max-height:8em;overflow:auto}
+.message-pending{position:fixed;right:16px;bottom:16px;z-index:5;box-shadow:var(--pop)}
+body:has([data-message-outbox]) .message-pending{display:none}
+[data-message-outbox]{margin-bottom:16px}
+.message-delivery{display:flex;align-items:center;flex-wrap:wrap;gap:8px;padding:10px 0}
+.message-delivery+.message-delivery{border-top:1px solid var(--rule)}
+.message-delivery .row-grow{flex-basis:165px}
+.message-delivery [data-view-message]:hover strong{color:var(--brand)}
+.message-delivery[data-message-state=failed] small{color:var(--danger)}

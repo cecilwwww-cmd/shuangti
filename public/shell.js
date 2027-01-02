@@ -1,5 +1,5 @@
-import {$,$$,E,APP,ROLE,VERSION,brand,avatar,btn,ibtn,empty,icon,tag,modal,when,pickLabel,formField,option,termFull,termName,safeId,stored,toast,hostCommand,embedded,connection,visit,personName,studentName,contacts,relevant,day,dateShort} from './base.js';
-import {picker} from './auth.js';
+import {$,$$,E,APP,ROLE,VERSION,brand,avatar,btn,ibtn,empty,icon,tag,modal,when,pickLabel,option,termFull,termName,safeId,stored,toast,hostCommand,embedded,connection,visit,personName,studentName,contacts,relevant,day,dateShort} from './base.js';
+import {picker,passwordField,setupPasswordFields} from './auth.js';
 import {sendTask,sendMessage,renderTasks,renderMessages,editLink,renderLinks} from './sharing.js';
 
 const allnav={
@@ -49,7 +49,7 @@ function toolbar(ctx){
    ${companion(ctx)&&!teacherTab()?btn('sparkles','智能助手','data-trigger="copilot" aria-label="智能助手"','soft copilot'):''}
    <button class="quick-search" data-trigger="search">${icon('search',16)}查找学生</button>
    ${ctx.role!=='admin'&&ctx.view!=='assignment'&&!(ctx.role==='leader'&&ctx.view==='tasks')?`<select aria-label="筛选班级" id="class-filter">${option('','全部班级',ctx.classId)}${classes.map(c=>option(c.id,c.name,ctx.classId)).join('')}</select>`:btn('calendar-days',termName(ctx.state.term),'data-trigger="term"','soft')}
-   ${ibtn('refresh-cw','刷新','data-trigger="refresh"')}
+   <span class="sync-control"><span id="net" role="status" hidden>正在自动重连</span>${ibtn('refresh-cw','刷新','data-trigger="refresh"')}</span>
    <button aria-label="消息" class="btn icon inbox-button" data-nav="messages">${icon('bell',19)}<span class="dot" data-count="messages" hidden></span></button>
    ${!companion(ctx)?`<button class="userchip" data-trigger="settings">${icon('user-round',17)}<span>${E(ctx.state.me.name)}</span></button>`:''}
   </header>`;
@@ -58,7 +58,6 @@ export function shell(ctx){
   const t=ctx.state.term;
   return `<div id="desk" class="${stored.get('collapse')==='yes'?'collapsed':''}">${rail(ctx)}<button class="rail-shade" tabindex="-1" data-trigger="hide-rail" aria-label="关闭导航"></button>
     <section id="content">${toolbar(ctx)}
-      <button type="button" class="tag amber" id="net" hidden data-trigger="refresh" aria-live="polite">连接中断 · 重试</button>
       <div id="scroll">${t?.archived?`<div class="notice-band">${icon('archive',16)}${E(termFull(t))} 已封存，当前仅供查阅。${btn('','切换学期','data-trigger="term"','text')}</div>`:!t?`<div class="notice-band">${icon('info',16)}${ctx.role==='admin'?'先开设课程，再安排班级和老师。':'尚无课程。分配后会自动显示。'}</div>`:''}
       <main id="page" class="view-${ctx.view}"></main></div></section></div>`;
 }
@@ -125,11 +124,23 @@ function settings(ctx){
     if(a==='connect')return connection();
     if(a==='local')return hostCommand('local');
     if(a==='term')return termDialog(ctx);
-    if(a==='password')return modal('修改密码',
-      formField('currentPassword','当前密码','','required autocomplete="current-password"','password')+
-      formField('password','新密码','','required minlength="10" maxlength="128" autocomplete="new-password" placeholder="至少 10 个字符"','password')+
-      formField('again','确认新密码','','required minlength="10" maxlength="128" autocomplete="new-password"','password'),
-      {submit:'保存密码',onSubmit:async v=>{if(v.password!==v.again)throw new Error('两次输入的密码不一致');await ctx.api('/api/password',{currentPassword:v.currentPassword,password:v.password});toast('密码已修改，其他设备需要重新登录。');}});
+    if(a==='password'){
+      const change=modal('修改密码',
+        `<input hidden type="text" autocomplete="username" name="username" readonly value="${E(me.username||'')}">`+
+        passwordField('currentPassword','当前密码','required autocomplete="current-password"')+
+        passwordField('password','新密码','required minlength="10" maxlength="128" autocomplete="new-password" placeholder="至少 10 个字符"')+
+        passwordField('again','确认新密码','required minlength="10" maxlength="128" autocomplete="new-password"'),
+        {submit:'保存密码',onSubmit:async ({currentPassword,password},form)=>{
+          if(password!==form.elements.again.value)throw new Error('两次输入的密码不一致');
+          await ctx.api('/api/password',{currentPassword,password});
+          form.reset();
+          try{await ctx.forgetLogin?.();}
+          catch{return toast('密码已修改，未能清除这台电脑保存的登录信息。请退出后重新登录。');}
+          toast('密码已修改，其他设备需要重新登录。');
+        }});
+      setupPasswordFields(change);
+      return;
+    }
     if(a==='notify'){
       const was=stored.get(key)==='yes';
       if(!was&&!embedded&&(!window.Notification||await Notification.requestPermission()!=='granted'))return toast('浏览器未允许通知，工作台内仍会提醒。');
@@ -177,11 +188,12 @@ export function installShell(ctx,signal){
       case 'term':termDialog(ctx);break;
       case 'copilot':copilot(ctx);break;
       case 'refresh':
+        el.disabled=true;
         try{
-          const composing=!!$('#page [data-editing]');
-          await ctx.refresh(!composing);
-          toast(composing?'已同步，保留当前编辑内容。':'已是最新内容');
-        }catch(err){toast(err.message);}break;
+          const composing=!!$('dialog[open],#page [data-editing]');
+          if(await ctx.refresh(!composing))toast(composing?'已同步，保留当前编辑内容。':'已是最新内容');
+        }catch(err){toast(err.message);}
+        finally{el.disabled=false;}break;
     }
   },{signal});
   document.addEventListener('keydown',e=>{

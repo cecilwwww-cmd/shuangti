@@ -122,7 +122,7 @@ function unavailable(res,code=503) {
   res.writeHead(code,{'content-type':'application/json; charset=utf-8','cache-control':'no-store'});
   res.end('{"error":"双提连接暂时中断，请稍后刷新。尚未确认的提交请核对后再试。"}');
 }
-function forward(session,req,res,code){
+function forward(session,req,res,code,loginBody){
   let s;
   const cancel=()=>{if(s && !s.closed && !s.destroyed)s.close(h2.constants.NGHTTP2_CANCEL);};
   try{
@@ -163,7 +163,8 @@ function forward(session,req,res,code){
         s.pipe(res);
       }catch{cancel();unavailable(res,502);}
     });
-    if(hasBody)req.pipe(s);else req.resume();
+    if(loginBody)require('./login-ticket.cjs').writeLogin(req,s,loginBody);
+    else if(hasBody)req.pipe(s);else req.resume();
   }catch{cancel();unavailable(res,502);}
 }
 function check(session,ok,fail){
@@ -182,7 +183,7 @@ function check(session,ok,fail){
   probe.end();
 }
 // Arguments are private test seams. The CLI never accepts a target, a command, or a port.
-function connect(start,port=0,notice=log,code='') {
+function connect(start,port=0,notice=log,code='',inbox=null) {
   if(code)decode(code);
   const assets=code?require('./index.cjs').desktopResource:null;
   let child,session,ready=false,stopped=false,retry,deadline,fatal='',attempt=0;
@@ -199,8 +200,14 @@ function connect(start,port=0,notice=log,code='') {
     if(assets&&!req.url.startsWith('/api/'))return assets(req,res);
     if(!ready||session?.closed||session?.destroyed){req.resume();return unavailable(res);}
     // The exact local Origin was validated above. Preserve same-origin checks at the fixed upstream port.
+    let loginBody;
+    if('x-st-login' in h){
+      loginBody=inbox?.consume(req,origin);
+      if(!loginBody){req.resume();return unavailable(res,403);}
+      res.once('close',()=>loginBody.fill(0));
+    }
     if(h.origin) h.origin=ORIGIN;
-    forward(session,req,res,code);
+    forward(session,req,res,code,loginBody);
   });
   for(const name of ['connect','upgrade','clientError'])local.on(name,(_e,socket)=>socket.destroy());
   function drop(){
@@ -209,7 +216,7 @@ function connect(start,port=0,notice=log,code='') {
   }
   function stop(){
     if(stopped)return;
-    stopped=true; clearTimeout(retry);drop();local.close();local.closeAllConnections();
+    stopped=true; clearTimeout(retry);inbox?.close();drop();local.close();local.closeAllConnections();
   }
   function stopError(msg){if(stopped)return;notice(msg);process.exitCode=1;stop();}
   function run(){
@@ -270,7 +277,7 @@ if(require.main===module){
           else if(line.includes('后重连'))send({type:'reconnecting'});
           else send({type:'error',reason:line.includes('设备密钥')?'register':
             line.includes('身份校验')?'mismatch':line.includes('OpenSSH')?'runtime':'network'});
-        },code);
+        },code,msg.teacher===true?require('./login-ticket.cjs').ticketInbox(code,process):null);
         client.local.once('close',stop);
       }catch{send({type:'error',reason:'mismatch'});stop();}
     });

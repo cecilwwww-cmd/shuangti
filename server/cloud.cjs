@@ -216,7 +216,8 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
               if(msg.port!==activePort)return mismatch();
               if(!lost)return;
               lost=false;
-              new Notice('双提已恢复连接。请核对断线时的最后一次保存。');
+              // The active page owns a single delayed status indicator and
+              // confirms recovery with /api/state. Do not stack host pop-ups.
               // Keep working tabs and unsaved edits intact on a transport retry.
               for(const v of h.pages()){
                 if(v.connectionFailed===this&&!v.web)v.resumeConnection?.(this);
@@ -236,13 +237,23 @@ module.exports=function bridge(host,{Notice,setIcon,clipboard},code,legacy=false
             else if(['keys','network','runtime','register'].includes(msg.reason))state=msg.reason;
           }else if(msg?.type==='reconnecting'&&activePort&&!lost){
             lost=true;
-            new Notice('双提正在重新连接。请保留此页，恢复后再提交。');
+            // Preserve the working page, including unsent messages and drafts.
           }
         });
         child.once('error',()=>end(true));
         child.once('close',()=>end(false));
-        child.send({code:profile.code,legacy},err=>{if(err){end(true);terminate(child);}});
+        const input={code:profile.code,legacy};
+        if(teacher&&h.loginStore?.available&&!teacherLogin)input.teacher=true;
+        child.send(input,err=>{if(err){end(true);terminate(child);}});
       }catch{this.set('runtime');}
+    };
+    this.stageLogin=async record=>{
+      const child=this.child;
+      if(!teacher||h.channel!==this||this.stopped||h.ended||this.state!=='ready'||!child?.connected||
+         !h.loginStore?.available||h.prefs.cloudCode!==profile.code)throw Error('closed');
+      const ticket=await require('./login-ticket.cjs').stage(child,profile.code,record);
+      if(this.child!==child||this.stopped||h.channel!==this||h.ended)throw Error('closed');
+      return ticket;
     };
     this.shutdown=()=>{
       if(this.stopped)return;

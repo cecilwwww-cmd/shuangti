@@ -213,24 +213,31 @@ test('真实 SSE 立即到达，停止时断开流并释放回环端口',async t
   assert.deepEqual(f.events,[]);
 });
 
-test('网络中断后保留原端口重新发现，仅重试健康检查，不重放提交', {timeout:8000},async t=>{
+test('两次独立探活确认网络中断后保留原端口重新发现，不重放提交', {timeout:8000},async t=>{
   const f=await fixture(t);
   await f.start();
-  const connected=new Promise(resolve=>{f.notice=msg=>{if(msg.type==='connected')resolve(msg);};});
-  f.handle=(req,res)=>{if(req.url==='/api/tasks'){res.destroy();return true;}};
+  const lost=Promise.withResolvers(),connected=Promise.withResolvers();
+  f.notice=msg=>{
+    if(msg.type==='reconnecting')lost.resolve();
+    if(msg.type==='connected')connected.resolve(msg);
+  };
+  let offline=true;
+  f.handle=(_req,res)=>{if(offline){res.destroy();return true;}};
   const body=JSON.stringify({task:'test'});
   const interrupted=await f.request('/api/tasks',{headers:{'x-role':'lead'},body});
   assert.equal(interrupted.status,503);
+  await lost.promise;
+  offline=false;
   assert.equal((await f.request('/api/config')).status,503);
   const retry=await f.request('/api/events?role=lead');
   assert.equal(retry.status,200);
   assert.match(retry.headers['content-type'],/^text\/event-stream/);
   assert.equal(retry.text,'retry: 3000\n\n');
   assert.equal((await f.request('/')).status,200);
-  assert.deepEqual(await connected,{type:'connected',port:f.port});
+  assert.deepEqual(await connected.promise,{type:'connected',port:f.port});
   assert.deepEqual(f.events,[{type:'reconnecting'},{type:'connected',port:f.port}]);
   assert.equal(f.lookups,2);
-  assert.deepEqual(f.calls.map(c=>c.path),['/api/health','/api/tasks','/api/health']);
+  assert.deepEqual(f.calls.map(c=>c.path),['/api/health','/api/tasks','/api/health','/api/health','/api/health']);
   assert.equal((await f.request('/api/config')).status,200);
 });
 

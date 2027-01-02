@@ -4,6 +4,7 @@
 const http=require('node:http');
 const https=require('node:https');
 const tls=require('node:tls');
+const {setTimeout:pause}=require('node:timers/promises');
 const {X509Certificate,createHash}=require('node:crypto');
 const profiles=require('./cloud-profile.cjs');
 const {desktopResource}=require('./index.cjs');
@@ -43,10 +44,13 @@ function channel(profile,target) {
   if(host!==profile.host||!Number.isInteger(port)||port<1||port>65535||
     !(cert instanceof X509Certificate)||cert.checkIP(host)!==host)throw failure('mismatch');
   const authority=port===443?host:host+':'+port;
-  const agent=new https.Agent({keepAlive:true,maxSockets:16,maxFreeSockets:4,maxCachedSessions:0});
+  // The 2.1.3 gateway closes idle connections after 12s. Retire pooled reads
+  // earlier. Writes, long-lived streams and probes never borrow an idle socket.
+  const agent=new https.Agent({keepAlive:true,maxSockets:16,maxFreeSockets:4,maxCachedSessions:0,timeout:8000});
+  const direct=new https.Agent({keepAlive:false,maxCachedSessions:0});
   const pending=new Set(),routes=new Set();
   let closed=false;
-  agent.createConnection=(_options,done)=>{
+  direct.createConnection=agent.createConnection=(_options,done)=>{
     if(closed){done(failure('network'));return;}
     const socket=tls.connect({host,port,family:4,ca:cert.toString(),rejectUnauthorized:true,
       minVersion:'TLSv1.3',maxVersion:'TLSv1.3',ALPNProtocols:[protocol],
@@ -75,9 +79,10 @@ function channel(profile,target) {
       finish();
     });
   };
-  function request(attrs,cb) {
+  function request(attrs,cb,fresh=false) {
     if(closed)throw failure('network');
-    const route=https.request({...attrs,host,port,agent,headers:{...attrs.headers,host:authority}},cb);
+    const route=https.request({...attrs,host,port,agent:fresh?direct:agent,
+      headers:{...attrs.headers,host:authority}},cb);
     routes.add(route);
     route.once('close',()=>routes.delete(route));
     return route;
@@ -88,8 +93,9 @@ function channel(profile,target) {
     for(const req of routes)req.destroy();
     for(const socket of pending)socket.destroy(failure('network'));
     agent.destroy();
+    direct.destroy();
   }
-  return {request,close,origin:'https://'+authority};
+  return {request,close,origin:'https://'+authority,checking:false,activity:0};
 }
 
 function readJSON(reply,limit) {
@@ -117,7 +123,7 @@ function probe(peer,signal) {
         if(data?.app!=='shuangti'||data.demo!==false)return reject(failure('mismatch'));
         resolve();
       },reject);
-    });
+    },true);
     route.once('error',reject);
     route.end();
   });
@@ -156,7 +162,7 @@ function requestHeaders(h,peer,role,issued) {
   return headers;
 }
 
-function session(code,notice=()=>{}) {
+function session(code,notice=()=>{},inbox=null) {
   let profile;
   try{profile=profiles.decode(code);}catch{throw failure('mismatch');}
   const issued=new Map(),lifetime=new AbortController();
@@ -166,7 +172,7 @@ function session(code,notice=()=>{}) {
     stopped=true;
     clearTimeout(retry);
     lifetime.abort();
-    issued.clear();
+    issued.clear();inbox?.close();
     opening?.close();peer?.close();
     if(local){local.close();local.closeAllConnections();}
   }
@@ -197,33 +203,68 @@ function session(code,notice=()=>{}) {
       }catch(e){if(reason(e)==='network')schedule();else fatal(e);}
     },Math.min(30000,1000*2**Math.min(attempt++,5)));
   }
-  function lost(current,e) {
-    if(stopped||peer!==current)return;
-    if(reason(e)!=='network')return fatal(e);
+  async function checkLink(current) {
+    if(stopped||peer!==current||current.checking)return;
+    // Coalesce a burst of network errors. A successful request or SSE heartbeat
+    // after a failed call makes its pending network diagnosis obsolete.
+    current.checking=true;
+    const activity=current.activity;
+    try{
+      for(let i=0;i<2;i++){
+        if(i)await pause(350,undefined,{signal:lifetime.signal}).catch(()=>{});
+        if(stopped||peer!==current||activity!==current.activity)return;
+        try{
+          await probe(current,AbortSignal.any([lifetime.signal,AbortSignal.timeout(5000)]));
+          return;
+        }catch(e){
+          if(stopped||peer!==current)return;
+          if(reason(e)!=='network')return fatal(e);
+        }
+      }
+    }finally{current.checking=false;}
+    if(stopped||peer!==current||activity!==current.activity)return;
     peer=null;
     current.close();
     notice({type:'reconnecting'});
     schedule(); // Only redo discovery and health. Never replay a teacher's submission.
   }
-  function forward(req,res,u,role,current) {
+  function forward(req,res,u,role,current,loginBody) {
     let route,canceled=false;
+    const stream=u.pathname==='/api/events'&&req.method==='GET';
+    const read=!stream&&['GET','HEAD'].includes(req.method)&&
+      !req.headers['transfer-encoding']&&Number(req.headers['content-length']||0)===0;
+    const headers=requestHeaders(req.headers,current,role,issued);
     const cancel=()=>{canceled=true;route?.destroy();};
-    const fault=e=>{
-      if(canceled)return;
-      canceled=true;
-      interrupted(req,res,u.pathname);
-      lost(current,e);
-    };
     req.on('aborted',cancel);
     req.on('error',cancel);
     res.on('error',cancel);
     res.on('close',()=>{if(!res.writableEnded)cancel();});
-    try{
-      const headers=requestHeaders(req.headers,current,role,issued);
-      route=current.request({method:req.method,path:req.url,headers},reply=>{
+    const startRequest=retried=>{
+      try{send(retried);}catch{cancel();req.resume();fail(res,502);}
+    };
+    function send(retried) {
+      let answered=false;
+      const fault=e=>{
+        if(canceled||route!==attempt||res.writableEnded||res.destroyed)return;
+        const live=!stopped&&peer===current;
+        if(live&&reason(e)!=='network')return fatal(e);
+        // Only bodyless reads before the first response byte can be repeated.
+        // A late callback from the old socket cannot cancel the new attempt.
+        if(live&&read&&!answered&&!retried&&!res.headersSent)return startRequest(true);
+        canceled=true;
+        interrupted(req,res,u.pathname);
+        // EventSource owns its own retry. Its socket failing is not an outage.
+        if(live&&!stream)void checkLink(current);
+      };
+      const attempt=route=current.request({method:req.method,path:req.url,headers},reply=>{
+        answered=true;
         reply.on('error',fault);
-        if(canceled||res.destroyed||res.writableEnded)return reply.destroy();
+        if(canceled||route!==attempt||res.destroyed||res.writableEnded)return reply.destroy();
         const status=reply.statusCode;
+        if(stream&&(status===408||status===429||status>=500)){
+          cancel();return interrupted(req,res,u.pathname);
+        }
+        if(status<500)current.activity++;
         if(status>=300&&status<400){cancel();return fail(res,502);}
         if(u.pathname==='/api/config'){
           if(status!==200){cancel();return fail(res,502);}
@@ -245,13 +286,22 @@ function session(code,notice=()=>{}) {
           }
           res.writeHead(status,{...out,...safe});
           res.flushHeaders(); // SSE must reach the UI before the next heartbeat.
+          if(stream)reply.on('data',()=>{current.activity++;});
           reply.pipe(res);
         }catch{cancel();fail(res,502);}
+      },retried||!read);
+      // The service sends heartbeats every 20s. A stalled stream should be
+      // renewed independently, without interrupting uploads or other tabs.
+      attempt.setTimeout(stream?65000:105000,()=>attempt.destroy(failure('network')));
+      attempt.on('error',fault);
+      attempt.once('socket',()=>{
+        if(canceled||route!==attempt)return;
+        if(read){req.resume();attempt.end();}
+        else if(loginBody)require('./login-ticket.cjs').writeLogin(req,attempt,loginBody);
+        else req.pipe(attempt);
       });
-      route.setTimeout(105000,()=>route.destroy(failure('network')));
-      route.once('error',fault);
-      route.once('socket',()=>{if(!canceled)req.pipe(route);});
-    }catch{cancel();req.resume();fail(res,502);}
+    }
+    startRequest(false);
   }
   function handle(req,res) {
     const h=req.headers,path=req.url;
@@ -277,7 +327,13 @@ function session(code,notice=()=>{}) {
     const entry=['/api/login','/api/activate'].includes(u.pathname);
     if(basic?req.method!=='GET':entry?req.method!=='POST':!role)return deny();
     if(!peer)return interrupted(req,res,u.pathname);
-    forward(req,res,u,basic?undefined:role,peer);
+    let loginBody;
+    if('x-st-login' in h){
+      loginBody=inbox?.consume(req,origin);
+      if(!loginBody)return deny();
+      res.once('close',()=>loginBody.fill(0));
+    }
+    forward(req,res,u,basic?undefined:role,peer,loginBody);
   }
   async function start() {
     try{
@@ -321,7 +377,7 @@ if(require.main===module){
     for(const sig of ['SIGTERM','SIGINT','SIGHUP','SIGBREAK'])process.once(sig,stop);
     process.once('message',async input=>{
       try{
-        link=session(input?.code,send);
+        link=session(input?.code,send,require('./login-ticket.cjs').ticketInbox(input?.code,process));
         const port=await link.begin();
         send({type:'connected',port});
       }catch(e){send({type:'error',reason:reason(e)});}
